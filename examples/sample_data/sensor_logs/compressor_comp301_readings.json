@@ -1,0 +1,106 @@
+{
+  "asset_id": "COMP-301",
+  "asset_name": "Air Compressor Unit 1 / 空气压缩机",
+  "sensor_readings": [
+    {
+      "timestamp": "2026-04-10T08:00:00Z",
+      "sensors": {
+        "discharge_pressure_bar": 8.2,
+        "discharge_temperature_c": 95.0,
+        "oil_temperature_c": 72.0,
+        "motor_current_a": 85.0,
+        "vibration_velocity_mm_s": 2.8,
+        "filter_differential_pressure_bar": 0.15
+      }
+    },
+    {
+      "timestamp": "2026-04-10T08:30:00Z",
+      "sensors": {
+        "discharge_pressure_bar": 8.1,
+        "discharge_temperature_c": 97.5,
+        "oil_temperature_c": 74.0,
+        "motor_current_a": 86.5,
+        "vibration_velocity_mm_s": 3.1,
+        "filter_differential_pressure_bar": 0.22
+      }
+    },
+    {
+      "timestamp": "2026-04-10T09:00:00Z",
+      "sensors": {
+        "discharge_pressure_bar": 7.9,
+        "discharge_temperature_c": 101.0,
+        "oil_temperature_c": 77.0,
+        "motor_current_a": 88.0,
+        "vibration_velocity_mm_s": 3.6,
+        "filter_differential_pressure_bar": 0.35
+      }
+    },
+    {
+      "timestamp": "2026-04-10T09:30:00Z",
+      "sensors": {
+        "discharge_pressure_bar": 7.6,
+        "discharge_temperature_c": 105.0,
+        "oil_temperature_c": 80.0,
+        "motor_current_a": 90.5,
+        "vibration_velocity_mm_s": 4.2,
+        "filter_differential_pressure_bar": 0.48
+      },
+      "alarm": {
+        "id": "ALM-2026-04-10-0930",
+        "parameter": "filter_differential_pressure_bar",
+        "value": 0.48,
+        "threshold": 0.4,
+        "severity": "WARNING",
+        "message": "Filter differential pressure exceeds WARNING threshold (0.4 bar) — filter clogging detected"
+      }
+    },
+    {
+      "timestamp": "2026-04-10T10:00:00Z",
+      "sensors": {
+        "discharge_pressure_bar": 7.3,
+        "discharge_temperature_c": 110.0,
+        "oil_temperature_c": 83.0,
+        "motor_current_a": 93.0,
+        "vibration_velocity_mm_s": 4.8,
+        "filter_differential_pressure_bar": 0.62
+      },
+      "alarm": {
+        "id": "ALM-2026-04-10-1000",
+        "parameter": "filter_differential_pressure_bar",
+        "value": 0.62,
+        "threshold": 0.4,
+        "severity": "CRITICAL",
+        "message": "Filter differential pressure CRITICAL (0.62 bar) — immediate filter replacement required"
+      }
+    }
+  ],
+  "thresholds": {
+    "discharge_pressure_bar": {
+      "warning_low": 7.5,
+      "critical_low": 7.0,
+      "unit": "bar"
+    },
+    "discharge_temperature_c": {
+      "warning": 105,
+      "critical": 120,
+      "unit": "C"
+    },
+    "oil_temperature_c": {
+      "warning": 85,
+      "critical": 95,
+      "unit": "C"
+    },
+    "filter_differential_pressure_bar": {
+      "warning": 0.4,
+      "critical": 0.6,
+      "unit": "bar"
+    },
+    "vibration_velocity_mm_s": {
+      "warning": 6.0,
+      "critical": 11.0,
+      "unit": "mm/s",
+      "reference": "ISO 10816-3"
+    }
+  },
+  "notes": "This data simulates filter clogging on compressor COMP-301. Key indicators: filter differential pressure rising from normal (0.15 bar) through warning (0.4 bar) to critical (0.6 bar). Correlated effects: discharge pressure dropping, discharge temperature rising, motor current increasing. This pattern matches FILTER-CLOG-01 failure mode."
+}

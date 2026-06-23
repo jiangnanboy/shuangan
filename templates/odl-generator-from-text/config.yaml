@@ -1,0 +1,66 @@
+﻿# odl-generator-from-text — shuangan agent configuration
+#
+# Substrate switch: set shuangan_SUBSTRATE=excel (default) or generic_cmms_yaml
+# All secrets come from .env — never hardcode them here.
+
+name: "OdL Generator"
+description: >
+  Receives free-text maintenance requests via email or Telegram,
+  resolves assets, and creates structured Work Orders.
+
+plant:
+  name: "Stabilimento Demo"
+  location: "Italia"
+
+connectors:
+  # --- Excel substrate (default) ---
+  excel_assets:
+    type: excel_csv
+    primary: true
+    settings:
+      file_path: "data/asset_registry.xlsx"
+      read_only: true
+
+  excel_workorders:
+    type: excel_csv
+    settings:
+      file_path: "data/workorders.xlsx"
+      write_mode: append
+
+  # --- GenericCmms YAML substrate (alternative) ---
+  # Activate by setting shuangan_SUBSTRATE=generic_cmms_yaml in .env
+  # generic_cmms:
+  #   type: generic_cmms
+  #   primary: true
+  #   settings:
+  #     url: "${shuangan_CMMS_URL}"
+  #     yaml_mapping_file: "config/generic_cmms.yaml"
+
+  # --- Email ---
+  email:
+    type: email
+    settings:
+      smtp_host: "${shuangan_SMTP_HOST}"
+      smtp_port: "${shuangan_SMTP_PORT}"
+      username: "${shuangan_EMAIL_USERNAME}"
+      password: "${shuangan_EMAIL_PASSWORD}"
+      from_address: "${shuangan_SMTP_FROM}"
+      imap_host: "${shuangan_IMAP_HOST}"
+      imap_port: "${shuangan_IMAP_PORT}"
+
+channels:
+  - type: email
+  # Uncomment to add Telegram:
+  # - type: telegram
+  #   settings:
+  #     bot_token: "${shuangan_TELEGRAM_BOT_TOKEN}"
+  #     allowed_chat_ids: "${shuangan_TELEGRAM_CHAT_IDS}"
+
+llm:
+  provider: "${shuangan_LLM_MODEL}"
+  temperature: 0.1
+
+sandbox: true
+
+logging:
+  level: "${shuangan_LOG_LEVEL}"

@@ -1,0 +1,22 @@
+<svg width="680" height="360" viewBox="0 0 680 360" xmlns="http://www.w3.org/2000/svg">
+<g transform="translate(340, 140)">
+  <g fill="none" stroke="#1b2a3d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- 盾牌外轮廓 -->
+    <path d="M0 -50 L38 -28 L38 18 C38 36 22 46 0 52 C-22 46 -38 36 -38 18 L-38 -28 Z" />
+    <!-- 内层边框 -->
+    <path d="M0 -40 L30 -22 L30 14 C30 28 16 36 0 42 C-16 36 -30 28 -30 14 L-30 -22 Z" stroke-width="1.2"/>
+    <!-- 工业外延短线 -->
+    <line x1="0" y1="-50" x2="0" y2="-60" stroke-width="3"/>
+    <line x1="38" y1="-28" x2="46" y2="-34" stroke-width="3"/>
+    <line x1="-38" y1="-28" x2="-46" y2="-34" stroke-width="3"/>
+    <!-- 工装十字线条 -->
+    <line x1="-24" y1="0" x2="24" y2="0" stroke-width="1.5" stroke="#0d8a72"/>
+    <line x1="0" y1="-28" x2="0" y2="28" stroke-width="1.5" stroke="#0d8a72"/>
+  </g>
+
+</g>
+
+<text x="340" y="275" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-weight="600" font-size="46" fill="#1b2a3d" letter-spacing="7">ShuangAn</text>
+<line x1="235" y1="293" x2="445" y2="293" stroke="#0d8a72" stroke-width="0.6" opacity="0.35"/>
+<text x="340" y="311" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif" font-weight="400" font-size="12.5" fill="#0d8a72" letter-spacing="3">AI AGENTS FOR INDUSTRIAL MAINTENANCE</text>
+</svg>

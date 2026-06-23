@@ -1,0 +1,25 @@
+﻿# shuangan configuration for Docker deployment
+# Environment variables override these defaults
+
+name: "shuangan Agent"
+description: "Maintenance AI assistant (Docker deployment)"
+
+plant:
+  name: "Demo Plant"
+  location: "Docker Environment"
+
+connectors:
+  cmms:
+    type: generic_cmms
+    primary: true
+    settings:
+      data_dir: ""
+      url: "${shuangan_CMMS_URL:-http://mock-cmms:9000}"
+
+sandbox: true
+
+mcp:
+  enable_vendor_tools: false
+
+llm:
+  provider: "${shuangan_LLM_MODEL:-openai/gpt-4o}"

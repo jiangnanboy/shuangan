@@ -1,0 +1,17 @@
+# ============================================================
+# ShuangAn (双安) v0.3.0 — Python 依赖清单
+# 面向中国工业环境的预测性维护 AI Agent 框架
+# ============================================================
+# Python >= 3.11
+#
+# 安装方式：
+#   pip install -r requirements.txt              # 仅核心依赖
+#   pip install -r requirements.txt -r requirements-optional.txt  # 含可选依赖
+#   pip install -r requirements-dev.txt           # 开发依赖
+# ============================================================
+
+# ── 核心依赖（必须安装） ──────────────────────────────────────
+pydantic>=2.0
+structlog>=24.0
+pyyaml>=6.0
+jmespath>=1.0

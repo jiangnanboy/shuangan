@@ -1,0 +1,109 @@
+﻿site_name: shuangan
+site_description: >
+  The open-source Python framework for building AI agents specialized in
+  industrial maintenance.
+site_url: https://shuangan-ai.readthedocs.io
+repo_url: https://github.com/jiangnanboy/shuangan
+repo_name: jiangnanboy/shuangan
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  logo: assets/shuangan-logo.svg
+  favicon: assets/shuangan-logo.svg
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - content.code.annotate
+    - search.suggest
+    - search.highlight
+    - toc.follow
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: google
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            show_signature_annotations: true
+            separate_signature: true
+            members_order: source
+            heading_level: 3
+            merge_init_into_class: true
+
+nav:
+  - Home: index.md
+  - Quickstart: quickstart.md
+  - Architecture: architecture.md
+  - Domain Model Reference: domain.md
+  - Connectors:
+      - Custom Connectors: connectors/custom.md
+      - SAP PM: connectors/sap-pm.md
+      - IBM Maximo: connectors/maximo.md
+      - UpKeep: connectors/upkeep.md
+      - Excel / CSV: connectors/excel.md
+      - SQL: connectors/sql.md
+      - GenericCmms YAML: connectors/generic_cmms.md
+      - OPC-UA: connectors/opcua.md
+      - MQTT: connectors/mqtt.md
+      - Slack: connectors/slack.md
+      - Email: connectors/email.md
+      - Calendar: connectors/calendar.md
+  - YAML Configuration: yaml-config.md
+  - MCP Server:
+      - Overview: mcp-server.md
+      - Setup: mcp/setup.md
+      - Tools: mcp/tools.md
+      - Resources: mcp/resources.md
+      - Prompts: mcp/prompts.md
+      - Authentication: mcp/auth.md
+  - Starter Kits:
+      - OdL Generator from Text: starter-kits/odl-generator-from-text.md
+  - Deployment:
+      - Docker: deployment/docker.md
+      - On-Premise: deployment/on-premise.md
+      - Secrets: deployment/secrets.md
+      - Uptime & Resilience: deployment/uptime.md
+      - Security: deployment/security.md
+      - Scaling: deployment/scaling.md
+  - Observability:
+      - Action Traces: observability/traces.md
+      - Cost Tracking: observability/cost.md
+  - Migration:
+      - v0.2 to v0.3: migration/v0.2-to-v0.3.md
+  - Troubleshooting: troubleshooting.md
+  - Roadmap: roadmap.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.tabbed:
+      alternate_style: true

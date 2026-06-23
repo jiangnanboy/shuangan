@@ -1,0 +1,34 @@
+﻿[Unit]
+Description=shuangan AI Maintenance Agent (MCP Server)
+Documentation=https://shuangan-ai.readthedocs.io
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=shuangan
+Group=shuangan
+WorkingDirectory=/var/lib/shuangan
+
+EnvironmentFile=/etc/shuangan/shuangan.env
+
+ExecStart=/opt/shuangan-venv/bin/python -m shuangan.mcp \
+    --transport streamable-http \
+    --config /etc/shuangan/config.yaml
+
+Restart=on-failure
+RestartSec=5
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+StandardOutput=append:/var/log/shuangan/shuangan.log
+StandardError=append:/var/log/shuangan/shuangan.err
+
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/log/shuangan /var/lib/shuangan
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

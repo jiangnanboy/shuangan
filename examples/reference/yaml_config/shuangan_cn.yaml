@@ -1,0 +1,41 @@
+# ShuangAn 配置文件 - 国内环境版
+# 基于 YAML 的代理配置
+
+name: "Maintenance Assistant (中文版)"
+description: "工业维护 AI 代理，支持中国主流 LLM"
+
+plant:
+  name: "North Plant (中国北方工厂)"
+  location: "北京市"
+  timezone: "Asia/Shanghai"
+
+connectors:
+  cmms:
+    type: generic_cmms
+    settings:
+      data_dir: "../sample_data/cmms"
+  
+  docs:
+    type: document_store
+    settings:
+      paths: ["../sample_data/manuals"]
+
+channels:
+  - type: cli
+
+# LLM 配置 - 支持国内主流模型
+# 可选配置:
+#   - ollama:llama3 (本地运行)
+#   - qwen:qwen-plus (通义千问，需 DASHSCOPE_API_KEY)
+#   - wenxin:ernie-4.0 (文心一言，需 QIANFAN_*)
+#   - zhipu:glm-4 (智谱AI，需 ZHIPUAI_API_KEY)
+#   - hunyuan:hunyuan-pro (腾讯混元，需 TENCENTCLOUD_*)
+#   - deepseek:deepseek-chat (DeepSeek，需 DEEPSEEK_API_KEY)
+
+llm:
+  provider: "ollama:llama3"  # 默认使用本地 Ollama
+  temperature: 0.1
+  max_tokens: 4096
+
+# 沙盒模式 - 默认为 true 以安全测试
+sandbox: true
