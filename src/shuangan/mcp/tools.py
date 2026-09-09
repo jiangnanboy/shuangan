@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 import structlog
 
+from shuangan.connectors.base import set_sandbox_mode
 from shuangan.connectors.capabilities import Capability
 from shuangan.exceptions import (
     AssetNotFoundError,
@@ -30,7 +31,18 @@ logger = structlog.get_logger(__name__)
 
 
 def _runtime(ctx: Any) -> Any:
-    return ctx.request_context.lifespan_context["runtime"]
+    """Return the runtime and re-establish sandbox mode for this request.
+
+    The lifespan sets the ``_sandbox_mode`` contextvar once at startup, but
+    each MCP tool call runs in its own request task that does not inherit
+    that contextvar. Without re-setting it here, ``@sandbox_aware`` connector
+    writes would execute live even when the server was started in sandbox
+    mode. Every tool funnels through this helper, so this is the single
+    enforcement point.
+    """
+    runtime = ctx.request_context.lifespan_context["runtime"]
+    set_sandbox_mode(runtime.sandbox_mode)
+    return runtime
 
 
 # ---------------------------------------------------------------------------
@@ -169,6 +181,7 @@ async def shuangan_create_work_order(
         work_order_type: Type of maintenance (corrective, preventive, predictive, improvement).
         failure_mode: Failure mode code from diagnosis (e.g. BEAR-WEAR-01).
     """
+    from shuangan.domain.services.work_order_factory import auto_work_order_id
     from shuangan.domain.work_order import Priority, WorkOrder, WorkOrderType
 
     runtime = _runtime(ctx)
@@ -181,8 +194,11 @@ async def shuangan_create_work_order(
             f"Asset {asset_id!r} not found — cannot create work order for non-existent asset"
         )
 
+    # Deterministic content-based id (shared with the agent runtime tool and
+    # WorkOrderFactory). A fixed "NEW" placeholder collided under the local-mode
+    # idempotency guard — every create returned the first record.
     wo = WorkOrder(
-        id="NEW",
+        id=auto_work_order_id(asset_id, work_order_type, priority, description),
         type=WorkOrderType(work_order_type),
         priority=Priority(priority),
         asset_id=asset_id,
@@ -455,25 +471,42 @@ async def shuangan_search_manuals(
     ctx: Any,
     query: str,
     top_k: int = 5,
+    asset_id: str = "",
+    filters: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     """Search maintenance manuals and technical documentation.
 
     Args:
         query: The search query.
         top_k: Maximum number of results.
+        asset_id: Optional asset ID to scope the search.
+        filters: Optional metadata filters applied pre-retrieval. Known
+            keys: ``asset_id``, ``doc_type``, ``equipment_class_code``,
+            ``section_title``.
     """
+    from shuangan.agent.prompts import safe_source
+
     runtime = _runtime(ctx)
     matches = runtime.find_by_capability(Capability.SEARCH_DOCUMENTS)
     if not matches:
         return [{"error": "No document store connector configured"}]
     _, doc_store = matches[0]
-    results = await doc_store.search_documents(query, top_k=top_k)
+    results = await doc_store.search_documents(
+        query, top_k=top_k, asset_id=asset_id, filters=filters
+    )
+    # Sanitise source at the MCP boundary — the result flows back to
+    # an MCP client (Claude Desktop, Cursor, third-party MCP consumer)
+    # which has no signal that the raw source could be an absolute
+    # filesystem path.
     return [
         {
-            "source": getattr(r, "source", ""),
+            "source": safe_source(getattr(r, "source", "")),
             "page": getattr(r, "page", 0),
             "content": getattr(r, "content", str(r)),
             "score": getattr(r, "score", 0.0),
+            "chunk_id": getattr(r, "chunk_id", ""),
+            "section_title": getattr(r, "section_title", ""),
+            "is_table": getattr(r, "is_table", False),
         }
         for r in results
     ]
@@ -560,7 +593,10 @@ async def shuangan_send_message(
         return {"error": "No communication connector configured (Telegram, Slack, or Email)"}
     _, comms = matches[0]
     try:
-        await comms.send_message(channel=channel, text=text)
+        # Call positionally: connectors name their first param differently
+        # (Slack: channel, Telegram: chat_id, Email: to). A channel= keyword
+        # would TypeError on Telegram/Email.
+        await comms.send_message(channel, text)
         return {"status": "sent", "channel": channel}
     except SandboxViolationError:
         logger.info("sandbox_write_blocked", operation="send_message", channel=channel)
@@ -591,6 +627,11 @@ CAPABILITY_TO_TOOL: dict[Capability, list[Callable[..., Any]]] = {
     Capability.SEARCH_DOCUMENTS: [shuangan_search_manuals],
     Capability.GET_LATEST_READING: [shuangan_get_sensor_reading, shuangan_get_alarms],
     Capability.SEND_MESSAGE: [shuangan_send_message],
+    # ---- Capabilities declared but intentionally unmapped --------------
+    Capability.READ_CALENDAR_EVENTS: [],
+    Capability.CREATE_CALENDAR_EVENT: [],
+    Capability.DELETE_CALENDAR_EVENT: [],
+    Capability.READ_FAILURE_MODES: [],
 }
 
 

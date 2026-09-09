@@ -1,4 +1,4 @@
-﻿"""Tests for LLM tool definitions."""
+"""Tests for LLM tool definitions."""
 
 from shuangan.llm.tools import BUILTIN_TOOLS, make_tool
 
@@ -42,8 +42,10 @@ class TestBuiltinTools:
         names = {t["function"]["name"] for t in BUILTIN_TOOLS}
         expected = {
             "search_assets",
+            "list_assets",
             "get_asset_details",
             "read_work_orders",
+            "get_work_order",
             "create_work_order",
             "search_documents",
             "check_spare_parts",
@@ -54,4 +56,4 @@ class TestBuiltinTools:
         assert expected == names
 
     def test_tool_count(self) -> None:
-        assert len(BUILTIN_TOOLS) == 9
+        assert len(BUILTIN_TOOLS) == 11

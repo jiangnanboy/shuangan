@@ -117,6 +117,13 @@ class shuanganConfig(BaseModel):
     sandbox: bool = Field(
         default=False, description="Enable sandbox mode (writes are logged, not executed)"
     )
+    confirmations: bool = Field(
+        default=True,
+        description=(
+            "Require human confirmation before executing write/mutation tool "
+            "calls (default True). Set false for autonomous writes."
+        ),
+    )
     logging: dict[str, Any] = Field(
         default_factory=dict,
         description="Logging configuration overrides",

@@ -12,15 +12,27 @@ from typing import Any, ClassVar
 
 import structlog
 
-from shuangan.connectors.base import ConnectorHealth, ConnectorStatus
+from shuangan.connectors.base import ConnectorHealth, ConnectorStatus, sandbox_aware
 from shuangan.connectors.capabilities import Capability
 from shuangan.connectors.comms.types import IncomingMessage, MessageHandler
 from shuangan.exceptions import ConnectorError
 
 logger = structlog.get_logger(__name__)
 
-# Re-export for backwards compatibility
-__all__ = ["CliChannel", "IncomingMessage", "MessageHandler", "TelegramConnector"]
+# "CliChannel" stays in __all__ for backwards compatibility (it moved to
+# shuangan.connectors.comms.cli; the published import path keeps working) but
+# resolves lazily via __getattr__ below, so importing telegram.py does not
+# force cli.py to load.
+__all__ = ["CliChannel", "IncomingMessage", "MessageHandler", "TelegramConnector"]  # noqa: F822
+
+
+def __getattr__(name: str) -> Any:
+    """Lazy back-compat re-export of ``CliChannel`` (PEP 562)."""
+    if name == "CliChannel":
+        from shuangan.connectors.comms.cli import CliChannel
+
+        return CliChannel
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class TelegramConnector:
@@ -94,6 +106,7 @@ class TelegramConnector:
             return ConnectorHealth(status=ConnectorStatus.UNHEALTHY, message="Not connected")
         return ConnectorHealth(status=ConnectorStatus.HEALTHY, message="Connected")
 
+    @sandbox_aware
     async def send_message(self, chat_id: str | int, text: str) -> None:
         """Send a message to a Telegram chat.
 
@@ -192,84 +205,3 @@ class TelegramConnector:
     def _ensure_connected(self) -> None:
         if not self._connected:
             raise ConnectorError("Not connected — call connect() first")
-
-
-class CliChannel:
-    """Interactive command-line channel for testing without Telegram.
-
-    Provides the same interface as TelegramConnector so the agent
-    runtime can use it as a drop-in replacement.
-
-    Example:
-        ```python
-        cli = CliChannel()
-        await cli.connect()
-
-        async def handler(msg: IncomingMessage) -> str:
-            return f"Agent: {msg.text}"
-
-        await cli.listen(handler)
-        ```
-    """
-
-    capabilities: ClassVar[frozenset[Capability]] = frozenset(
-        {Capability.SEND_MESSAGE, Capability.RECEIVE_MESSAGE}
-    )
-
-    def __init__(self, *, prompt: str = "You> ") -> None:
-        self._prompt = prompt
-        self._connected = False
-
-    async def connect(self) -> None:
-        """No-op for CLI mode."""
-        self._connected = True
-        logger.info("connected", connector="CliChannel")
-
-    async def disconnect(self) -> None:
-        """No-op for CLI mode."""
-        self._connected = False
-        logger.info("disconnected", connector="CliChannel")
-
-    async def health_check(self) -> ConnectorHealth:
-        """Always healthy."""
-        return ConnectorHealth(status=ConnectorStatus.HEALTHY, message="CLI mode")
-
-    async def send_message(self, chat_id: str | int, text: str) -> None:
-        """Print message to stdout."""
-        print(f"\n🤖 {text}")
-
-    async def listen(self, handler: MessageHandler) -> None:
-        """Read from stdin in a loop and dispatch to handler.
-
-        Args:
-            handler: Async callback that receives an :class:`IncomingMessage`
-                     and returns the response text.
-        """
-        print("\n╔══════════════════════════════════════════╗")
-        print("║  shuangan Agent — CLI Mode                ║")
-        print("║  Type your questions. Ctrl+C to exit.    ║")
-        print("╚══════════════════════════════════════════╝\n")
-
-        loop = asyncio.get_running_loop()
-        try:
-            while True:
-                text = await loop.run_in_executor(None, lambda: input(self._prompt))
-                text = text.strip()
-                if not text:
-                    continue
-                if text.lower() in ("exit", "quit", "bye"):
-                    print("👋 Goodbye!")
-                    break
-
-                msg = IncomingMessage(
-                    text=text,
-                    chat_id="cli",
-                    user_id="cli_user",
-                    user_name="User",
-                    channel="cli",
-                )
-                response = await handler(msg)
-                if response:
-                    await self.send_message("cli", response)
-        except (EOFError, KeyboardInterrupt):
-            print("\n👋 Goodbye!")

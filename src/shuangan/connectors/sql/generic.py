@@ -10,11 +10,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import structlog
+from pydantic import ValidationError
 
 from shuangan.connectors._entity_builders import dict_to_asset as _dict_to_asset
+from shuangan.connectors._entity_builders import dict_to_failure_mode as _dict_to_failure_mode
 from shuangan.connectors._entity_builders import dict_to_work_order as _dict_to_work_order
 from shuangan.connectors.base import ConnectorHealth, ConnectorStatus, sandbox_aware
 from shuangan.connectors.capabilities import Capability
@@ -30,6 +32,7 @@ from shuangan.exceptions import (
 if TYPE_CHECKING:
     from shuangan.connectors.sql.schema import FieldMapping, SqlConnectorConfig, TableMapping
     from shuangan.domain.asset import Asset
+    from shuangan.domain.failure_mode import FailureMode
     from shuangan.domain.work_order import WorkOrder
 
 logger = structlog.get_logger(__name__)
@@ -95,18 +98,12 @@ def _row_to_dict(
     return result
 
 
-_ENTITY_BUILDERS: dict[str, Any] = {
-    "Asset": _dict_to_asset,
-    "WorkOrder": _dict_to_work_order,
-}
-
-
 class GenericSqlConnector:
     """Connector for legacy SQL databases via ODBC or JDBC.
 
-    Reads assets and work orders from database tables using a YAML
-    column-to-field schema mapping.  Writes new work orders via
-    parameterized INSERT.
+    Reads assets, work orders, and failure-mode catalogs from database
+    tables using a YAML column-to-field schema mapping.  Writes new
+    work orders via parameterized INSERT.
 
     Args:
         config: Parsed SQL connector configuration.
@@ -123,14 +120,25 @@ class GenericSqlConnector:
         ```
     """
 
+    # Capabilities available regardless of configuration. Write capabilities
+    # (CREATE_WORK_ORDER / UPDATE_WORK_ORDER) and READ_FAILURE_MODES are
+    # config-driven and added in __init__.
+    _BASE_CAPABILITIES: ClassVar[frozenset[Capability]] = frozenset(
+        {Capability.READ_ASSETS, Capability.READ_WORK_ORDERS}
+    )
+
     def __init__(self, *, config: SqlConnectorConfig) -> None:
         self._config = config
         self._conn: Any = None
         self._connected = False
 
-        caps: set[Capability] = {Capability.READ_ASSETS, Capability.READ_WORK_ORDERS}
+        caps: set[Capability] = set(self._BASE_CAPABILITIES)
         if config.capabilities == "read_write":
             caps |= {Capability.CREATE_WORK_ORDER, Capability.UPDATE_WORK_ORDER}
+        # Declared only when a FailureMode table mapping is configured, so
+        # capability discovery is a true signal of "has a catalog source".
+        if any(m.entity == "FailureMode" for m in config.tables.values()):
+            caps.add(Capability.READ_FAILURE_MODES)
         self._capabilities = frozenset(caps)
 
     @property
@@ -201,6 +209,33 @@ class GenericSqlConnector:
         rows = await self._execute_read(mapping)
         return [_dict_to_work_order(r) for r in rows]
 
+    async def read_failure_modes(self) -> list[FailureMode]:
+        """Read the failure-mode catalog from the configured table mapping.
+
+        Returns an empty list when no ``FailureMode`` table mapping is
+        configured (in which case ``Capability.READ_FAILURE_MODES`` is
+        not declared either).
+
+        Raises:
+            ConnectorError: If not connected or the read fails.
+            ConnectorSchemaError: If a mapped row produces an invalid
+                ``FailureMode`` (e.g. NULL/empty code) — a loud schema
+                signal rather than a silently truncated catalog.
+        """
+        mapping = self._find_mapping("FailureMode")
+        if mapping is None:
+            return []
+        rows = await self._execute_read(mapping)
+        modes: list[FailureMode] = []
+        for row in rows:
+            try:
+                modes.append(_dict_to_failure_mode(row))
+            except ValidationError as exc:
+                raise ConnectorSchemaError(
+                    f"FailureMode mapping produced an invalid row {row!r}: {exc}"
+                ) from exc
+        return modes
+
     # ------------------------------------------------------------------
     # Write operations
     # ------------------------------------------------------------------
@@ -228,12 +263,16 @@ class GenericSqlConnector:
         )
         return work_order
 
+    @sandbox_aware
     async def update_work_order(self, work_order_id: str, updates: dict[str, Any]) -> WorkOrder:
         """Update a work order — re-reads after update to return fresh state."""
         if Capability.UPDATE_WORK_ORDER not in self._capabilities:
             raise ConnectorConfigError(
                 "Write operations not enabled — set capabilities: read_write"
             )
+        # introspect: stub — no per-schema UPDATE query is implemented yet, so
+        # framework introspection must treat UPDATE_WORK_ORDER as unwired here
+        # even though the capability is declared when capabilities: read_write.
         raise ConnectorError(
             "Generic SQL update_work_order requires a custom UPDATE query "
             "per schema — not yet implemented. Use create_work_order for new records."
@@ -316,7 +355,12 @@ class GenericSqlConnector:
                     raise ConnectorTransientError(
                         f"Transient SQL error after {retry_cfg.max_retries} retries: {exc}"
                     ) from exc
-                raise
+                if isinstance(exc, ConnectorError):
+                    raise
+                # Honor the connector contract: callers (e.g. the runtime's
+                # failure-mode harvest) key their degraded-operation handling
+                # on ConnectorError — a raw driver exception must not escape.
+                raise ConnectorError(f"SQL read failed: {exc}") from exc
         return []  # unreachable, satisfies mypy
 
     async def _execute_write(self, mapping: TableMapping, data: dict[str, Any]) -> None:
@@ -353,6 +397,8 @@ class GenericSqlConnector:
                 raise
 
     def _read_sync(self, mapping: TableMapping) -> list[dict[str, Any]]:
+        if self._conn is None:
+            raise ConnectorError("Not connected — call connect() before reading")
         cursor = self._conn.cursor()
         try:
             cursor.execute(mapping.query)

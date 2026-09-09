@@ -35,6 +35,13 @@ class LLMProvider:
             ``"qwen:qwen-plus"``, ``"ollama:llama3"``).
         temperature: Sampling temperature.
         max_tokens: Maximum tokens in the response.
+        request_timeout: Per-request timeout in seconds.
+        api_key: Optional explicit API key. When omitted the provider's
+            standard env var is used (e.g. ``DEEPSEEK_API_KEY``). Useful when
+            one process routes many tenants with different keys.
+        api_base: Optional base URL override (e.g. a self-hosted gateway or
+            an OpenAI-compatible relay). Defaults to the provider's official
+            endpoint.
         tracer: Optional ActionTracer for cost/token instrumentation.
     """
 
@@ -45,12 +52,16 @@ class LLMProvider:
         temperature: float = 0.1,
         max_tokens: int = 4096,
         request_timeout: float = 120.0,
+        api_key: str | None = None,
+        api_base: str | None = None,
         tracer: ActionTracer | None = None,
     ) -> None:
         self.model = model.replace(":", "/", 1)
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.request_timeout = request_timeout
+        self.api_key = (api_key or "").strip() or None
+        self.api_base = (api_base or "").strip() or None
         self._tracer = tracer
 
     async def complete(
@@ -79,6 +90,15 @@ class LLMProvider:
             )
             raise ImportError(msg) from None
 
+        # OpenAI reasoning models (o1/o3/gpt-5 family) reject a non-default
+        # temperature; drop_params lets LiteLLM strip unsupported params.
+        kwargs.setdefault("drop_params", True)
+        call_kwargs: dict[str, Any] = dict(kwargs)
+        if self.api_key is not None:
+            call_kwargs["api_key"] = self.api_key
+        if self.api_base is not None:
+            call_kwargs["api_base"] = self.api_base
+
         response = await self._call_with_retry(
             lambda: litellm.acompletion(
                 model=self.model,
@@ -86,7 +106,7 @@ class LLMProvider:
                 temperature=self.temperature,
                 max_tokens=self.max_tokens,
                 timeout=self.request_timeout,
-                **kwargs,
+                **call_kwargs,
             )
         )
         content = str(response.choices[0].message.content)
@@ -121,6 +141,15 @@ class LLMProvider:
             )
             raise ImportError(msg) from None
 
+        # See complete() — setdefault keeps drop_params overridable and
+        # collision-free with the **kwargs passthrough.
+        kwargs.setdefault("drop_params", True)
+        call_kwargs: dict[str, Any] = dict(kwargs)
+        if self.api_key is not None:
+            call_kwargs["api_key"] = self.api_key
+        if self.api_base is not None:
+            call_kwargs["api_base"] = self.api_base
+
         response = await self._call_with_retry(
             lambda: litellm.acompletion(
                 model=self.model,
@@ -129,7 +158,7 @@ class LLMProvider:
                 temperature=self.temperature,
                 max_tokens=self.max_tokens,
                 timeout=self.request_timeout,
-                **kwargs,
+                **call_kwargs,
             )
         )
         message = response.choices[0].message

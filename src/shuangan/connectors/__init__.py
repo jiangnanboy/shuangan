@@ -19,9 +19,10 @@ from shuangan.connectors.cmms import (
     SapPmConnector,
     UpKeepConnector,
 )
+from shuangan.connectors.comms.cli import CliChannel
 from shuangan.connectors.comms.email import EmailConnector
 from shuangan.connectors.comms.slack import SlackConnector
-from shuangan.connectors.comms.telegram import CliChannel, TelegramConnector
+from shuangan.connectors.comms.telegram import TelegramConnector
 from shuangan.connectors.docs.document_store import DocumentStoreConnector
 from shuangan.connectors.iot import MqttConnector, OpcUaConnector
 

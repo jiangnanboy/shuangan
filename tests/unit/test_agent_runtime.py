@@ -1,4 +1,4 @@
-﻿"""Tests for the Agent runtime."""
+"""Tests for the Agent runtime."""
 
 from __future__ import annotations
 
@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from shuangan.agent.runtime import Agent
+from shuangan.agent.entity_resolver import ResolvedEntity
+from shuangan.agent.runtime import Agent, _TurnResolution
 from shuangan.connectors.docs.document_store import DocumentChunk
 from shuangan.domain.asset import Asset, AssetType, Criticality
 from shuangan.domain.plant import Plant
@@ -35,6 +36,36 @@ def _make_plant() -> Plant:
         )
     )
     return plant
+
+
+def _authorize_write(agent: Agent, *asset_ids: str, chat_id: str = "default") -> None:
+    """Seed the turn state a real turn would have produced for these assets.
+
+    The write-authority gate fails closed: a turn with no recorded entity
+    resolution refuses the write. Tests that drive ``_execute_tool`` or
+    ``_llm_loop`` directly skip ``_gather_context`` and so have no record — this
+    stands in for it, registering the assets and recording a confident
+    ``exact_id`` resolution over exactly them.
+    """
+    for asset_id in asset_ids:
+        if asset_id not in agent.plant.assets:
+            agent.plant.register_asset(
+                Asset(
+                    id=asset_id,
+                    name=f"Asset {asset_id}",
+                    type=AssetType.ROTATING_EQUIPMENT,
+                    location="Building A",
+                    criticality=Criticality.B,
+                )
+            )
+    agent._turn_resolution[chat_id] = _TurnResolution.of(
+        [
+            ResolvedEntity(
+                asset=agent.plant.assets[asset_id], confidence=1.0, match_reason="exact_id"
+            )
+            for asset_id in asset_ids
+        ]
+    )
 
 
 class _FakeConnector:
@@ -387,7 +418,7 @@ class TestAgentInit:
 
     def test_defaults(self) -> None:
         agent = Agent()
-        assert agent.name == "shuangan Agent"
+        assert agent.name == "ShuangAn Agent"
         assert agent.plant is not None
 
     def test_custom_plant(self) -> None:
@@ -496,6 +527,7 @@ class TestExecuteTool:
         agent = Agent(connectors=[conn])
         agent._llm = _FakeLLM()  # type: ignore[assignment]
         await agent.start()
+        _authorize_write(agent, "P-201")
         result = await agent._execute_tool(
             "create_work_order",
             {

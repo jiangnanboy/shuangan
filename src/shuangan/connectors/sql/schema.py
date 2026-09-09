@@ -33,7 +33,7 @@ class TableMapping(BaseModel):
     """Mapping from a database table/query to a domain entity type."""
 
     query: str = Field(..., description="SQL SELECT query for reading")
-    entity: Literal["Asset", "WorkOrder"] = Field(
+    entity: Literal["Asset", "WorkOrder", "FailureMode"] = Field(
         ..., description="Target shuangan domain entity type"
     )
     fields: dict[str, FieldMapping] = Field(

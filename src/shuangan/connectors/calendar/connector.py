@@ -20,14 +20,14 @@ Install the backend you need::
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
     from datetime import datetime
 
 import structlog
 
-from shuangan.connectors.base import ConnectorHealth, ConnectorStatus
+from shuangan.connectors.base import ConnectorHealth, ConnectorStatus, sandbox_aware
 from shuangan.connectors.capabilities import Capability
 from shuangan.domain.calendar import CalendarEvent, EventType
 from shuangan.exceptions import ConnectorError
@@ -87,6 +87,17 @@ class CalendarConnector:
         )
         ```
     """
+
+    # Guaranteed *minimum* capability set: every backend can read events. The
+    # writable backends (google / outlook) additionally expose create/delete,
+    # but the ical backend is read-only, so those writes are backend-dependent.
+    # Exposed as a ClassVar so framework introspection can read the guaranteed
+    # base off the class without instantiating (which selects a backend); the
+    # write capabilities are then annotated "configurable" since they depend on
+    # the backend. (Mirrors the SQL connector semantics: base = minimum, writes
+    # = configurable deltas — keeping base = full would double-emit the writes
+    # both as guaranteed and as configurable.)
+    _BASE_CAPABILITIES: ClassVar[frozenset[Capability]] = _READONLY_CAPABILITIES
 
     def __init__(
         self,
@@ -204,6 +215,7 @@ class CalendarConnector:
 
         return list(events)
 
+    @sandbox_aware
     async def create_event(self, event: CalendarEvent, calendar_id: str = "") -> CalendarEvent:
         """Create a calendar event.
 
@@ -221,6 +233,7 @@ class CalendarConnector:
         result: CalendarEvent = await self._backend.create_event(calendar_id, event)
         return result
 
+    @sandbox_aware
     async def delete_event(self, event_id: str, calendar_id: str = "") -> None:
         """Delete a calendar event.
 

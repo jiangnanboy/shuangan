@@ -17,13 +17,26 @@ if TYPE_CHECKING:
 
 import structlog
 
+from shuangan.connectors.base import set_sandbox_mode
 from shuangan.exceptions import SandboxViolationError
 
 logger = structlog.get_logger(__name__)
 
 
 def _runtime(ctx: Any) -> Any:
-    return ctx.request_context.lifespan_context["runtime"]
+    """Return the runtime and re-establish sandbox mode for this request.
+
+    Identical to ``mcp.tools._runtime``: each MCP tool call runs in its own
+    request task that does not inherit the ``_sandbox_mode`` contextvar set
+    once at lifespan startup. The sandbox short-circuit in every vendor tool
+    reads ``get_sandbox_mode()``, so it MUST be funnelled through here first —
+    otherwise a server started in sandbox mode reports sandbox as off and the
+    raw vendor write (e.g. the Maximo httpx PATCH, which has no
+    ``@sandbox_aware`` backstop) executes live.
+    """
+    runtime = ctx.request_context.lifespan_context["runtime"]
+    set_sandbox_mode(runtime.sandbox_mode)
+    return runtime
 
 
 def _find_connector_by_type(runtime: Any, type_prefix: str) -> Any | None:
@@ -52,6 +65,9 @@ async def sap_pm_raw_iw38_notification(
     """
     from shuangan.connectors.base import get_sandbox_mode
 
+    # _runtime re-establishes the sandbox contextvar for this request task;
+    # it must run before get_sandbox_mode() is read.
+    runtime = _runtime(ctx)
     if get_sandbox_mode():
         logger.info("sandbox_write_blocked", operation="sap_pm_raw_iw38_notification")
         return {
@@ -59,7 +75,6 @@ async def sap_pm_raw_iw38_notification(
             "metadata": {"sandbox": True},
         }
 
-    runtime = _runtime(ctx)
     conn = _find_connector_by_type(runtime, "sappm")
     if conn is None:
         return {"error": "No SAP PM connector configured"}
@@ -102,6 +117,10 @@ async def maximo_raw_attribute_update(
     """
     from shuangan.connectors.base import get_sandbox_mode
 
+    # _runtime re-establishes the sandbox contextvar for this request task;
+    # it must run before get_sandbox_mode() is read. The raw httpx PATCH below
+    # has no @sandbox_aware backstop, so this check is the only sandbox gate.
+    runtime = _runtime(ctx)
     if get_sandbox_mode():
         logger.info("sandbox_write_blocked", operation="maximo_raw_attribute_update")
         return {
@@ -109,7 +128,6 @@ async def maximo_raw_attribute_update(
             "metadata": {"sandbox": True},
         }
 
-    runtime = _runtime(ctx)
     conn = _find_connector_by_type(runtime, "maximo")
     if conn is None:
         return {"error": "No Maximo connector configured"}

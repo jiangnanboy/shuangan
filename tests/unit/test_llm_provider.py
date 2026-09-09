@@ -1,4 +1,4 @@
-﻿"""Tests for the LLM provider abstraction layer."""
+"""Tests for the LLM provider abstraction layer."""
 
 from __future__ import annotations
 
@@ -37,6 +37,21 @@ class TestLLMProviderInit:
         assert provider.temperature == 0.7
         assert provider.max_tokens == 2048
 
+    def test_api_key_and_base_url(self) -> None:
+        provider = LLMProvider(
+            model="deepseek:deepseek-chat",
+            api_key="sk-test-123",
+            api_base="https://api.deepseek.com",
+        )
+        assert provider.model == "deepseek/deepseek-chat"
+        assert provider.api_key == "sk-test-123"
+        assert provider.api_base == "https://api.deepseek.com"
+
+    def test_blank_api_key_and_base_url_normalized_to_none(self) -> None:
+        provider = LLMProvider(model="deepseek:deepseek-chat", api_key="  ", api_base="")
+        assert provider.api_key is None
+        assert provider.api_base is None
+
 
 class TestLLMProviderComplete:
     """Test LLMProvider.complete() method."""
@@ -74,6 +89,7 @@ class TestLLMProviderComplete:
             temperature=0.5,
             max_tokens=1024,
             timeout=120.0,
+            drop_params=True,
         )
 
     @pytest.mark.asyncio
@@ -92,6 +108,41 @@ class TestLLMProviderComplete:
 
         call_kwargs = mock_acompletion.call_args.kwargs
         assert call_kwargs["top_p"] == 0.9
+
+    @pytest.mark.asyncio
+    async def test_complete_passes_api_key_and_base_url(self) -> None:
+        provider = LLMProvider(
+            model="deepseek:deepseek-chat",
+            api_key="sk-tenant-1",
+            api_base="https://api.deepseek.com",
+        )
+        mock_response = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))]
+        )
+        mock_acompletion = AsyncMock(return_value=mock_response)
+        fake_litellm = _make_fake_litellm(mock_acompletion)
+        with patch.dict(sys.modules, {"litellm": fake_litellm}):
+            await provider.complete(messages=[{"role": "user", "content": "test"}])
+
+        call_kwargs = mock_acompletion.call_args.kwargs
+        assert call_kwargs["model"] == "deepseek/deepseek-chat"
+        assert call_kwargs["api_key"] == "sk-tenant-1"
+        assert call_kwargs["api_base"] == "https://api.deepseek.com"
+
+    @pytest.mark.asyncio
+    async def test_complete_omits_api_key_and_base_url_when_absent(self) -> None:
+        provider = LLMProvider(model="test-model")
+        mock_response = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))]
+        )
+        mock_acompletion = AsyncMock(return_value=mock_response)
+        fake_litellm = _make_fake_litellm(mock_acompletion)
+        with patch.dict(sys.modules, {"litellm": fake_litellm}):
+            await provider.complete(messages=[{"role": "user", "content": "test"}])
+
+        call_kwargs = mock_acompletion.call_args.kwargs
+        assert "api_key" not in call_kwargs
+        assert "api_base" not in call_kwargs
 
     @pytest.mark.asyncio
     async def test_complete_raises_on_missing_litellm(self) -> None:
@@ -161,6 +212,31 @@ class TestLLMProviderCompleteWithTools:
         assert call_kwargs["tools"] == tools
         assert result["content"] == "No tool needed"
         assert result["tool_calls"] is None
+
+    @pytest.mark.asyncio
+    async def test_complete_with_tools_passes_api_key_and_base_url(self) -> None:
+        provider = LLMProvider(
+            model="openai:gpt-4o-mini",
+            api_key="sk-relay",
+            api_base="https://relay.example.com/v1",
+        )
+        mock_response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(message=SimpleNamespace(content=None, tool_calls=[]))
+            ]
+        )
+        mock_acompletion = AsyncMock(return_value=mock_response)
+        fake_litellm = _make_fake_litellm(mock_acompletion)
+        with patch.dict(sys.modules, {"litellm": fake_litellm}):
+            await provider.complete_with_tools(
+                messages=[{"role": "user", "content": "hello"}],
+                tools=[],
+            )
+
+        call_kwargs = mock_acompletion.call_args.kwargs
+        assert call_kwargs["model"] == "openai/gpt-4o-mini"
+        assert call_kwargs["api_key"] == "sk-relay"
+        assert call_kwargs["api_base"] == "https://relay.example.com/v1"
 
     @pytest.mark.asyncio
     async def test_complete_with_tools_raises_on_missing_litellm(self) -> None:

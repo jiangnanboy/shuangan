@@ -57,6 +57,18 @@ SEARCH_ASSETS_TOOL = make_tool(
     },
 )
 
+LIST_ASSETS_TOOL = make_tool(
+    name="list_assets",
+    description=(
+        "List every asset in the plant registry. Use this when the user asks for "
+        "all assets, how many assets exist, or a complete inventory. Do NOT "
+        "reconstruct the asset list from work orders — that only covers assets "
+        "that have one and silently omits the rest. Returns the full registry, or "
+        "a count plus a grouped summary when the plant is large."
+    ),
+    parameters={"type": "object", "properties": {}},
+)
+
 GET_ASSET_DETAILS_TOOL = make_tool(
     name="get_asset_details",
     description=(
@@ -93,6 +105,25 @@ READ_WORK_ORDERS_TOOL = make_tool(
     },
 )
 
+GET_WORK_ORDER_TOOL = make_tool(
+    name="get_work_order",
+    description=(
+        "Fetch a single work order from the CMMS by its identifier. Use this "
+        "when the user asks about one specific work order; use read_work_orders "
+        "to list or filter many."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "work_order_id": {
+                "type": "string",
+                "description": "The work order identifier (e.g. 'WO-001').",
+            },
+        },
+        "required": ["work_order_id"],
+    },
+)
+
 CREATE_WORK_ORDER_TOOL = make_tool(
     name="create_work_order",
     description=("Create a new maintenance work order in the CMMS."),
@@ -126,7 +157,8 @@ SEARCH_DOCUMENTS_TOOL = make_tool(
     name="search_documents",
     description=(
         "Search maintenance manuals, procedures, and technical documents using "
-        "semantic search. Returns relevant passages with source references."
+        "semantic search. Returns relevant passages with source references and "
+        "chunk_id values you must cite when grounding claims."
     ),
     parameters={
         "type": "object",
@@ -138,6 +170,18 @@ SEARCH_DOCUMENTS_TOOL = make_tool(
             "asset_id": {
                 "type": "string",
                 "description": "Optionally scope search to documents related to a specific asset.",
+            },
+            "filters": {
+                "type": "object",
+                "description": (
+                    "Optional metadata filters applied before retrieval. "
+                    "Known keys: 'asset_id', 'doc_type' "
+                    "('manual'|'procedure'|'datasheet'|'troubleshooting'|'other'), "
+                    "'equipment_class_code', 'section_title'. "
+                    "Use only when you have a specific value — guessing leads to "
+                    "empty results."
+                ),
+                "additionalProperties": {"type": "string"},
             },
         },
         "required": ["query"],
@@ -165,8 +209,13 @@ CHECK_SPARE_PARTS_TOOL = make_tool(
 DIAGNOSE_FAILURE_TOOL = make_tool(
     name="diagnose_failure",
     description=(
-        "Diagnose probable failure modes for an asset based on symptoms, "
-        "alarms, or technician observations. Returns ranked list of possible causes."
+        "Diagnose probable failure modes for an asset by matching symptoms, "
+        "alarms, or technician observations against the configured "
+        "failure-mode catalog for that asset. Returns a ranked list of "
+        "catalog matches with recommended actions; each entry's 'confidence' "
+        "is a numeric indicator-match ratio between 0 and 1 (the fraction of "
+        "that mode's typical indicators the symptoms matched). The result "
+        "explains itself when no catalog data is configured or nothing matches."
     ),
     parameters={
         "type": "object",
@@ -231,8 +280,10 @@ EXECUTE_WORKFLOW_TOOL = make_tool(
 # All built-in tools, ready for the agent runtime
 BUILTIN_TOOLS: list[dict[str, Any]] = [
     SEARCH_ASSETS_TOOL,
+    LIST_ASSETS_TOOL,
     GET_ASSET_DETAILS_TOOL,
     READ_WORK_ORDERS_TOOL,
+    GET_WORK_ORDER_TOOL,
     CREATE_WORK_ORDER_TOOL,
     SEARCH_DOCUMENTS_TOOL,
     CHECK_SPARE_PARTS_TOOL,
@@ -240,3 +291,10 @@ BUILTIN_TOOLS: list[dict[str, Any]] = [
     GET_MAINTENANCE_SCHEDULE_TOOL,
     EXECUTE_WORKFLOW_TOOL,
 ]
+
+# Tools whose execution mutates external state. The agent loop memoises these
+# per turn so a re-requested write does not fire its side effect twice. Declared
+# here, next to the tool definitions, so adding a new write tool above prompts
+# the author to classify it; a consistency test guards that every name here is
+# a real builtin tool. Read-only tools are intentionally excluded.
+MUTATING_TOOLS: frozenset[str] = frozenset({"create_work_order", "execute_workflow"})

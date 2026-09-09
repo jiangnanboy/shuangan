@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
   <picture>
     <img alt="ShuangAn Logo" src="docs/assets/shuangan-logo.svg" height="220">
   </picture>
@@ -58,6 +58,54 @@
 | **China-optimized** | Full support for Chinese LLMs (Qwen, Wenxin, Zhipu, Hunyuan, DeepSeek), communication platforms (WeChat, DingTalk, Feishu), and national standards (GB/T) |
 | **Flexible & extensible** | Custom connectors, workflows, and prompts with automatic capability discovery |
 | **Production-ready** | Comprehensive test coverage, observability, sandbox mode, and MCP protocol support |
+
+### Web Console (ShuangAn Console)
+
+The `web/` directory ships a complete multi-tenant web console (FastAPI backend + React frontend). It gives developers a visual entry point into the framework, and non-developers a ready-to-use maintenance tool:
+
+| Capability | Description |
+|---|---|
+| Multi-tenant IAM | Organization / Member / Role (owner/admin/member/viewer), sign-up/login, JWT, invites |
+| Agent gateway | Sessions, SSE message stream, two-turn propose-confirm for writes, persisted history |
+| Connector manager | Tenant CRUD / test connection, encrypted credentials, auto-inject CMMS into the chat agent |
+| Model manager | Per-tenant model settings: local Ollama or one unified online entry (Base URL + API key + model name) for any OpenAI-compatible provider (DeepSeek / Qwen etc., with one-click official-endpoint fill), encrypted keys, one-click test, overrides the global default LLM |
+| Ops dashboard | Assets / work orders / spare parts / alerts lists & details (direct CMMS reads, no LLM required) |
+| Monitoring | System health, tenant usage, session audit replay, cost estimate (platform allow-list) |
+| Production | Docker Compose stack, nginx/HTTPS, secrets management, UI zh/EN toggle |
+
+API & milestones: `web/README.md`. Deployment guide: `web/deploy/README.md`. Milestones P0-P8 complete (incl. tenant model settings, org admin, self-registration & password recovery); console backend tests: 64 passing.
+
+### 🖼️ Console UI Tour (screenshots)
+
+A typical flow — an **owner creates an organization** and **ordinary members join by self-registration**. Screenshots come from a local demo instance (sample names only).
+
+**① Sign-up / Sign-in entry** — register on first use, or log in with an existing account; use “forgot password” to request a reset link.
+
+![01 Login page](docs/screens/01-login.png)
+
+**② Register and create an organization (admin)** — fill in organization name, full name, email and password, then click “Create organization & start”. The registrant automatically becomes the organization owner (admin).
+
+![02 Register & create org](docs/screens/02-register-org.png)
+
+**③ Admin console** — owners/admins get the full navigation: **Chat / Dashboard / Organization Admin**, covering conversational Q&A, the ops dashboard and back-office configuration.
+
+![03 Admin console](docs/screens/03-console-admin.png)
+
+**④ Organization Admin · Members & roles** — on “Organization Admin → Members” you can list members, change roles, reset passwords and generate invite links. Tick “Allow self-registration” so new users can join as plain members without an invite — this is how ordinary colleagues enter the system.
+
+![04 Members admin](docs/screens/04-org-members.png)
+
+**⑤ Ordinary member joins by self-registration** — once open registration is on, the sign-up page shows the “Organization to join” selector pre-set to your org; fill in the details and click “Register & join”.
+
+![05 Register & join](docs/screens/05-register-join.png)
+
+**⑥ Ordinary member console** — members only see **Chat / Dashboard** (no “Organization Admin” entry). Daily use happens here: ask questions and view maintenance data. Back-office management stays with admins, so members need no admin operations.
+
+![06 Member console](docs/screens/06-console-member.png)
+
+**⑦ Forgot password** — submit the account email to request a reset link (valid for 2 hours); if SMTP is not configured, an admin can generate a reset link directly from the Members page.
+
+![07 Forgot password](docs/screens/07-forgot-password.png)
 
 ---
 
@@ -657,7 +705,7 @@ python -m shuangan.mcp --config config.yaml --port 8000
 ### Features
 
 - **Auto tool registration** — MCP tools generated from connector capabilities
-- **Resource exposure** — Asset details, work orders, failure taxonomy
+- **Resource exposure** — Asset details, work orders, failure taxonomy, capability self-description (`shuangan://v1/capabilities`)
 - **Built-in prompts** — Diagnosis, preventive planning, history summary
 - **Authentication** — Static bearer token with extensible `TokenVerifier` for Vault/AKV integration
 
@@ -807,8 +855,28 @@ src/shuangan/
 │   ├── logging.py          # structlog config
 │   ├── tracing.py          # ActionTracer
 │   └── cost.py             # Cost tracking
+├── introspect/             # Framework self-description (describe / capabilities)
+├── cli.py                  # `shuang` CLI entry point (`shuang describe`)
 └── exceptions.py           # Exception hierarchy
 ```
+
+---
+
+## 🆕 v0.3.1 Updates
+
+This release syncs the latest upstream enhancements while keeping all ShuangAn localizations (Chinese tokenization, GB/T standard fields, WeChat/DingTalk/Feishu connectors, etc.):
+
+| Area | New feature |
+|------|-------------|
+| Self-description | New `shuang.introspect` package plus the `shuang describe` / `shuang describe --json` CLI (available after install), printing the connectors × capabilities matrix and extension seams; a new MCP resource `shuangan://v1/capabilities` exposes the same contract — CLI, MCP and generated docs stay byte-identical |
+| Write safety / sandbox | Calendar create/delete, MQTT publish and Telegram/Slack/Email `send_message` are now gated by `sandbox_aware`; fixed a sandbox write-bypass in the raw MCP vendor tools |
+| Local work-order persistence | Generic CMMS `work_orders.json` is written atomically (temp file + replace) under a serializing lock, with idempotent creation on the same ID and rollback on persist failure; strict re-validation on reload (GB fields / `dict_to_asset` path preserved) |
+| SAP PM hardening | Idempotent single refresh-and-retry on CSRF 403 challenges; unbounded BOM fetches are refused (OOM guard); a 50,000-row safety cap on OData reads; connect-time warning when `bom_equipment_field` is unset |
+| LLM compatibility | `complete()` / `complete_with_tools()` default to `drop_params=True` for reasoning models such as o1/o3/gpt-5 (local retry wrapper retained) |
+| File watcher | Trailing-edge debounce (fires after the save burst settles), filtering of `opened`/`closed_no_write` read events, `cancel()` / `drain()` lifecycle, and callback error isolation |
+| Engineering | `CliChannel` moved to `shuangan.connectors.comms.cli` (old import paths stay compatible); `__version__` now reads the installed distribution metadata; MCP prompts gained a capability-honesty guard |
+
+See [CHANGELOG.md](CHANGELOG.md) for the full list of changes.
 
 ---
 
@@ -878,3 +946,4 @@ This project is licensed under the **Apache License 2.0** — see the [LICENSE](
   <br><br>
   contact me:2229029156@qq.com
 </div>
+

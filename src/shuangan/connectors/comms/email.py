@@ -16,7 +16,7 @@ from typing import Any, ClassVar
 
 import structlog
 
-from shuangan.connectors.base import ConnectorHealth, ConnectorStatus
+from shuangan.connectors.base import ConnectorHealth, ConnectorStatus, sandbox_aware
 from shuangan.connectors.capabilities import Capability
 from shuangan.connectors.comms.types import IncomingMessage, MessageHandler
 from shuangan.exceptions import ConnectorAuthError, ConnectorError
@@ -127,6 +127,7 @@ class EmailConnector:
             return ConnectorHealth(status=ConnectorStatus.UNHEALTHY, message="Not connected")
         return ConnectorHealth(status=ConnectorStatus.HEALTHY, message="Connected")
 
+    @sandbox_aware
     async def send_message(
         self,
         to: str,

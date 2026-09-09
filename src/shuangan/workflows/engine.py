@@ -15,6 +15,7 @@ from typing import Any
 import structlog
 
 from shuangan.connectors.base import ConnectorRegistry
+from shuangan.connectors.capabilities import Capability
 from shuangan.exceptions import WorkflowError
 from shuangan.observability.tracing import ActionTracer
 from shuangan.workflows.models import (
@@ -27,6 +28,32 @@ from shuangan.workflows.models import (
 )
 
 logger = structlog.get_logger(__name__)
+
+
+def _sandbox_placeholder(action: str, resolved_inputs: dict[str, Any]) -> dict[str, Any]:
+    """Build the placeholder payload returned by intercepted write steps.
+
+    The shape — ``{"__sandbox__": True, "action": ..., "inputs": ...}``
+    — is the *only* signal downstream steps and guards have that an
+    upstream write was simulated rather than executed.  Downstream
+    code should treat ``__sandbox__`` as a stable marker key:
+
+    >>> if isinstance(value, dict) and value.get("__sandbox__"):
+    ...     # this step's output is a placeholder, not a real result
+    ...     ...
+
+    The legacy ``sandbox`` key is preserved as an alias for backwards
+    compatibility with workflows that already inspect it; the
+    ``__sandbox__`` form is preferred because the dunder prefix
+    visibly distinguishes the marker from real domain keys (some
+    real CMMS responses include a literal ``sandbox`` field).
+    """
+    return {
+        "__sandbox__": True,
+        "sandbox": True,  # legacy alias
+        "action": action,
+        "inputs": resolved_inputs,
+    }
 
 
 class WorkflowEngine:
@@ -212,7 +239,11 @@ class WorkflowEngine:
                     attempt=attempt,
                     timeout=step.timeout_seconds,
                 )
-                if attempt < attempts:
+                # A timed-out WRITE may have already been applied before
+                # ``wait_for`` cancelled it — retrying a non-idempotent write
+                # would duplicate it. Never retry write steps on timeout,
+                # regardless of remaining attempts; reads are safe to retry.
+                if attempt < attempts and not self._is_write_action(step.action, step=step):
                     continue
                 return self._handle_step_failure(step, error_msg, elapsed)
 
@@ -225,7 +256,12 @@ class WorkflowEngine:
                     attempt=attempt,
                     error=error_msg,
                 )
-                if attempt < attempts:
+                # Same idempotency hazard as the timeout branch: a write
+                # that raises *after* the server already applied it would be
+                # duplicated by a retry. This layer cannot tell "failed before
+                # apply" from "failed after apply", so never retry a write step
+                # on any error; reads retry.
+                if attempt < attempts and not self._is_write_action(step.action, step=step):
                     continue
                 return self._handle_step_failure(step, error_msg, elapsed)
 
@@ -346,7 +382,7 @@ class WorkflowEngine:
         resolved = context.resolve(step.template or step.prompt)
 
         # Resolve recipient from step inputs or trigger context
-        resolved_inputs = {k: context.resolve(v) for k, v in step.inputs.items()}
+        resolved_inputs = {k: context.resolve_input_value(v) for k, v in step.inputs.items()}
         channel = resolved_inputs.get("channel", "")
         if not channel:
             channel = context.trigger.get("channel", "")
@@ -359,7 +395,7 @@ class WorkflowEngine:
             )
             return {"sent": False, "sandbox": True, "message": resolved}
 
-        connectors = self._registry.find_by_capability("send_message")
+        connectors = self._registry.find_by_capability(Capability.SEND_MESSAGE)
         if not connectors:
             logger.warning("no_comms_connector", step=step.name)
             return {"sent": False, "error": "No communication connector available"}
@@ -383,7 +419,7 @@ class WorkflowEngine:
             raise WorkflowError(f"Step '{step.name}': service '{service_name}' not registered")
 
         # Resolve inputs from template variables
-        resolved_inputs = {k: context.resolve(v) for k, v in step.inputs.items()}
+        resolved_inputs = {k: context.resolve_input_value(v) for k, v in step.inputs.items()}
 
         if self.sandbox and self._is_write_action(step.action, step=step):
             logger.info(
@@ -392,7 +428,7 @@ class WorkflowEngine:
                 action=step.action,
                 inputs=resolved_inputs,
             )
-            return {"sandbox": True, "action": step.action, "inputs": resolved_inputs}
+            return _sandbox_placeholder(step.action, resolved_inputs)
 
         method = getattr(service, method_name, None)
         if method is None:
@@ -414,7 +450,7 @@ class WorkflowEngine:
         capability = parts[1] if len(parts) > 1 else step.action
 
         # Resolve inputs
-        resolved_inputs = {k: context.resolve(v) for k, v in step.inputs.items()}
+        resolved_inputs = {k: context.resolve_input_value(v) for k, v in step.inputs.items()}
 
         if self.sandbox and self._is_write_action(step.action, step=step):
             logger.info(
@@ -423,9 +459,17 @@ class WorkflowEngine:
                 action=step.action,
                 inputs=resolved_inputs,
             )
-            return {"sandbox": True, "action": step.action, "inputs": resolved_inputs}
+            return _sandbox_placeholder(step.action, resolved_inputs)
 
-        connectors = self._registry.find_by_capability(capability)
+        # Capability values double as method names; pass the enum so the
+        # connector registry's deprecated raw-string form is not exercised.
+        try:
+            resolved_capability = Capability(capability)
+        except ValueError:
+            # Custom/unregistered step capability names still resolve via the
+            # registry's legacy string path.
+            resolved_capability = capability
+        connectors = self._registry.find_by_capability(resolved_capability)
         if not connectors:
             raise WorkflowError(f"Step '{step.name}': no connector with capability '{capability}'")
 
@@ -468,10 +512,15 @@ class WorkflowEngine:
 
         When the step defines ``is_write`` explicitly (``True`` or
         ``False``), that value is authoritative.  Otherwise, a keyword
-        heuristic is used — this can miss custom write actions or
-        false-positive on reads whose names contain write-like words
-        (e.g. ``get_update_history``).  Prefer setting ``is_write=True``
-        on steps that modify state.
+        heuristic is used.
+
+        The heuristic is deliberately biased to **over-gate**: a
+        false-positive (a read wrongly gated) only yields a harmless sandbox
+        no-op, whereas a false-negative (a real write not detected) is a
+        sandbox escape — the connector would mutate live state during a
+        sandbox run. A read whose name contains a write-like word (e.g.
+        ``get_update_history``) is the acceptable cost — set ``is_write=False``
+        on such a step to opt out.
         """
         if step is not None and step.is_write is not None:
             return step.is_write
@@ -480,6 +529,7 @@ class WorkflowEngine:
             "update",
             "delete",
             "send",
+            "publish",
             "submit",
             "write",
             "notify",

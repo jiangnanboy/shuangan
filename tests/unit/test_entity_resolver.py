@@ -1,4 +1,4 @@
-﻿"""Tests for the EntityResolver."""
+"""Tests for the EntityResolver."""
 
 from __future__ import annotations
 
@@ -89,15 +89,11 @@ class TestEntityResolver:
         results = resolver.resolve("P-201")
         assert results == []
 
-    def test_resolve_best(self) -> None:
+    def test_resolve_best_removed(self) -> None:
+        """``resolve_best`` was removed upstream; the write path uses the
+        resolution verdict instead. Assert the dead method stays gone."""
         resolver = EntityResolver(_make_plant())
-        asset = resolver.resolve_best("Tell me about P-201")
-        assert asset is not None
-        assert asset.id == "P-201"
-
-    def test_resolve_best_no_match(self) -> None:
-        resolver = EntityResolver(Plant(name="Empty"))
-        assert resolver.resolve_best("something") is None
+        assert not hasattr(resolver, "resolve_best")
 
     def test_name_keywords_partial_match(self) -> None:
         """Test partial name keyword match with score < 1.0."""

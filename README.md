@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
   <picture>
     <img alt="ShuangAn Logo" src="docs/assets/shuangan-logo.svg" height="220">
   </picture>
@@ -58,6 +58,54 @@
 | **国内优化** | 完整支持国内 LLM（通义千问、文心、智谱、混元、DeepSeek）、通信平台（微信、钉钉、飞书）、国家标准（GB/T） |
 | **灵活可扩展** | 支持自定义连接器、工作流、提示词，能力声明自动发现 |
 | **生产级质量** | 完整的测试覆盖、可观测性、安全沙盒模式、MCP 协议支持 |
+
+### Web 控制台（ShuangAn Console）
+
+`web/` 目录内置一整套多租户 Web 控制台（FastAPI 后端 + React 前端），既是开发者的框架能力可视化入口，也是非开发者可直接使用的运维工具：
+
+| 能力 | 说明 |
+|---|---|
+| 多租户 IAM | Organization / Member / Role（owner/admin/member/viewer）、注册登录、JWT、邀请 |
+| Agent 网关 | 会话管理、SSE 消息流、写操作 propose-confirm 两轮确认、历史持久化 |
+| 连接器管理 | 租户级 CRUD / 测试连接、凭据加密存储、CMMS 自动注入对话 Agent |
+| 模型管理 | 租户级模型设置页：本地 Ollama 或线上 OpenAI 兼容接口（Base URL + API Key + 模型名，支持 DeepSeek/通义千问等，含官方端点快捷填充），密钥加密存储、一键测试连通、覆盖全局默认模型 |
+| 运维看板 | 设备 / 工单 / 备件 / 预警列表与详情（直连 CMMS，不依赖 LLM） |
+| 监控大盘 | 系统健康、租户用量、会话审计回放、成本估算（平台白名单） |
+| 生产部署 | Docker Compose 全栈、nginx/HTTPS、密钥管理、前端中/EN 切换 |
+
+接口与里程碑见 `web/README.md`；部署指南见 `web/deploy/README.md`。里程碑 P0-P8 全部完成（含租户模型设置、组织管理后台、自助注册与密码找回），控制台后端测试 64 项通过。
+
+### 🖼️ 控制台界面导览（截图）
+
+以一个“管理员创建组织、普通成员自助加入”的典型流程为例，说明日常使用方法（截图来自本地演示数据，账号名仅供参考）：
+
+**① 注册 / 登录入口** —— 首次使用先注册，已有账号直接登录；忘记密码可在登录页申请重置链接。
+
+![01 登录页](docs/screens/01-login.png)
+
+**② 注册并创建组织（管理员）** —— 填写组织名称、姓名、邮箱与密码，点击“创建组织并开始”。注册者自动成为该组织的所有者（管理员）。
+
+![02 注册并创建组织](docs/screens/02-register-org.png)
+
+**③ 管理员控制台** —— 所有者/管理员登录后拥有完整导航：**对话 / 看板 / 组织管理**，负责会话问答、运维看板与后台配置。
+
+![03 管理员控制台](docs/screens/03-console-admin.png)
+
+**④ 组织管理 · 成员与角色** —— 在“组织管理 → 成员”页可查看成员、调整角色、重置密码、生成邀请链接；勾选“允许自助注册”后，新用户无需邀请即可注册加入为普通成员——这也是普通同事进入系统的入口。
+
+![04 组织管理-成员页](docs/screens/04-org-members.png)
+
+**⑤ 普通成员自助注册加入** —— 开放注册开启后，注册页会出现“加入的组织”下拉并默认选中本组织，填好资料点击“注册并加入”即可。
+
+![05 注册并加入组织](docs/screens/05-register-join.png)
+
+**⑥ 普通成员控制台** —— 普通成员登录后只有 **对话 / 看板** 两个导航，看不到“组织管理”。日常使用就是在这里提问、查看运维数据；后台管理由管理员完成，普通成员无需操作管理功能。
+
+![06 普通成员控制台](docs/screens/06-console-member.png)
+
+**⑦ 忘记密码** —— 提交账号邮箱申请重置链接（2 小时内有效）；若部署未配置 SMTP，管理员可在“成员”页为成员直接生成重置链接。
+
+![07 忘记密码](docs/screens/07-forgot-password.png)
 
 ---
 
@@ -657,7 +705,7 @@ python -m shuangan.mcp --config config.yaml --port 8000
 ### 功能
 
 - **工具自动注册** — 根据连接器能力自动生成 MCP 工具
-- **资源暴露** — 设备详情、工单、故障分类等
+- **资源暴露** — 设备详情、工单、故障分类、能力自描述（`shuangan://v1/capabilities`）等
 - **预置提示词** — 诊断、预防性计划、历史摘要
 - **认证支持** — 静态 Bearer Token 认证，可扩展 `TokenVerifier` 接入 Vault/AKV
 
@@ -807,8 +855,28 @@ src/shuangan/
 │   ├── logging.py          # structlog 配置
 │   ├── tracing.py          # ActionTracer
 │   └── cost.py             # 成本追踪
+├── introspect/             # 框架自描述（describe / capabilities）
+├── cli.py                  # shuang 命令行入口（shuang describe）
 └── exceptions.py           # 异常层次
 ```
+
+---
+
+## 🆕 v0.3.1 更新
+
+本次更新新功能到 ShuangAn（双安），主要包含：
+
+| 模块 | 新功能 |
+|-----|-------|
+| 设备/实体解析 | `Asset.aliases` 别名字段；整词 ID 匹配；解析裁决（高/中/低置信度带）；可回答的消歧（支持中文序数「第二个」/「第2个」） |
+| Agent 运行时 | 人机回环写确认（默认开启）；写目标授权门；基于索引的 `[n]` RAG 引用；输出权威门（空响应/回声/工具调用泄漏检测） |
+| 故障模式 | `READ_FAILURE_MODES` 声明式能力；Excel/SQL/GenericCMMS 三处故障模式源；`Asset.failure_modes` 关联 |
+| 文档 RAG | 章节感知分块、父文档检索、可切换 embedder、Docling 布局解析、BM25+RRF 混合检索、交叉编码器重排 |
+| 工单 ID | 确定性内容哈希 `WO-AUTO-<sha8>`（重复创建同一逻辑工单收敛为同一 ID） |
+| 工作流 | `WorkflowContext.resolve_input_value`（传递原始对象）；写步骤超时/异常不重试 |
+| 配置 | `confirmations` 配置键（默认 `true`）；`docs-rag-pro` 等新 extras |
+
+详细变更请参见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
@@ -878,3 +946,4 @@ src/shuangan/
   <br><br>
   联系我：2229029156@qq.com
 </div>
+

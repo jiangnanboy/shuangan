@@ -1,4 +1,4 @@
-﻿"""Tests for the DocumentStoreConnector."""
+"""Tests for the DocumentStoreConnector."""
 
 from __future__ import annotations
 
@@ -12,6 +12,17 @@ if TYPE_CHECKING:
 
 from shuangan.connectors.docs.document_store import DocumentChunk, DocumentStoreConnector
 from shuangan.exceptions import ConnectorError
+
+# The RAG-backed tests (and the keyword test that relies on asset filters via
+# the Chroma metadata where-clause) need the optional [docs-rag] stack. Without
+# langchain-chroma the connector degrades to keyword search and these assertions
+# do not apply — mirroring the calendar/litellm optional-dep skip convention.
+from importlib.util import find_spec
+
+_NEEDS_CHROMA = pytest.mark.skipif(
+    find_spec("langchain_chroma") is None,
+    reason="docs-rag stack (langchain-chroma) not installed",
+)
 
 
 @pytest.fixture
@@ -65,6 +76,7 @@ class TestDocumentStoreConnector:
         assert any("bearing" in r.content.lower() for r in results)
 
     @pytest.mark.asyncio
+    @_NEEDS_CHROMA
     async def test_search_with_asset_filter(self, sample_docs_dir: Path) -> None:
         conn = DocumentStoreConnector(paths=[sample_docs_dir])
         await conn.connect()
@@ -223,6 +235,7 @@ class TestDocumentChunk:
         assert chunk.metadata == {}
 
 
+@_NEEDS_CHROMA
 class TestDocumentStoreRAG:
     """Test DocumentStoreConnector with mocked RAG dependencies."""
 

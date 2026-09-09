@@ -1,0 +1,47 @@
+# ShuangAn Console — production stack (Docker Compose)
+# NOTE: docker is not installed in the local dev sandbox; this file is the
+# production blueprint and is validated in milestone P6.
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: shuang
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: shuang_console
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shuang"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/backend.Dockerfile
+    environment:
+      SHUANG_CONSOLE_ENV: prod
+      SHUANG_CONSOLE_DB_URL: postgresql+psycopg://shuang:${POSTGRES_PASSWORD}@db:5432/shuang_console
+      SHUANG_CONSOLE_JWT_SECRET: ${SHUANG_CONSOLE_JWT_SECRET:?set in .env}
+      SHUANG_CONSOLE_CORS_ORIGINS: ${SHUANG_CONSOLE_CORS_ORIGINS:-https://localhost}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/frontend.Dockerfile
+    depends_on:
+      - backend
+    ports:
+      - "443:443"
+      - "80:80"
+
+volumes:
+  pgdata:

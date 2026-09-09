@@ -22,7 +22,7 @@ from typing import Any, ClassVar
 
 import structlog
 
-from shuangan.connectors.base import ConnectorHealth, ConnectorStatus
+from shuangan.connectors.base import ConnectorHealth, ConnectorStatus, sandbox_aware
 from shuangan.connectors.capabilities import Capability
 from shuangan.domain.alarm import Alarm, Severity
 from shuangan.exceptions import ConnectorAuthError, ConnectorError
@@ -353,6 +353,7 @@ class MqttConnector:
             subscription_id=subscription.id,
         )
 
+    @sandbox_aware
     async def publish(self, topic: str, payload: str | bytes, *, qos: int = 0) -> None:
         """Publish a message to an MQTT topic.
 

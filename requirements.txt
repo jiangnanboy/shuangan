@@ -1,5 +1,5 @@
 # ============================================================
-# ShuangAn (双安) v0.3.0 — Python 依赖清单
+# ShuangAn (双安) v0.3.2 — Python 依赖清单
 # 面向中国工业环境的预测性维护 AI Agent 框架
 # ============================================================
 # Python >= 3.11
@@ -7,7 +7,12 @@
 # 安装方式：
 #   pip install -r requirements.txt              # 仅核心依赖
 #   pip install -r requirements.txt -r requirements-optional.txt  # 含可选依赖
-#   pip install -r requirements-dev.txt           # 开发依赖
+#   pip install -r requirements-dev.txt           # 开发依赖（含测试）
+#
+# 本文件与 pyproject.toml 的 [project] 核心依赖保持一致。
+# 按需功能（LLM / MQTT / OPC UA / 国内通信 / docs-rag 等）请使用 extras：
+#   pip install shuangan-ai[litellm,mqtt,opcua,chinese-chat]
+# 集成测试依赖 pytest-httpx 见 requirements-dev.txt。
 # ============================================================
 
 # ── 核心依赖（必须安装） ──────────────────────────────────────
