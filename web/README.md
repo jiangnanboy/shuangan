@@ -1,4 +1,4 @@
-﻿# ShuangAn Console · 双安控制台
+﻿﻿﻿﻿# ShuangAn Console · 双安控制台
 
 基于 [ShuangAn (双安)](..) 框架构建的多租户 Web 控制台：开发者通过它获得
 框架能力的可视化入口，非开发者可直接在浏览器里对话、审阅工单、查看设备并维护系统。
@@ -8,7 +8,7 @@
 ```
 web/
 ├── backend/      FastAPI：多租户 IAM、Agent 网关(REST+SSE)、连接器配置、看板 API、审计
-├── frontend/     React 18 + TypeScript + Vite：聊天控制台 + 运维看板
+├── frontend/     React 18 + TypeScript + Vite + Ant Design 5：聊天控制台 + 运维看板
 └── deploy/       docker-compose / nginx / 环境模板（生产形态）
 ```
 

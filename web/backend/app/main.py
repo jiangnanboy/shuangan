@@ -1,4 +1,4 @@
-﻿"""ShuangAn Console API entry point.
+"""ShuangAn Console API entry point.
 
 Boots the FastAPI app, creates tables, wires CORS and exposes health plus the
 ``/api/v1`` routes (IAM in P1; Agent gateway, dashboards in later milestones).

@@ -1,4 +1,4 @@
-﻿<div align="center">
+﻿﻿﻿﻿<div align="center">
   <picture>
     <img alt="ShuangAn Logo" src="docs/assets/shuangan-logo.svg" height="220">
   </picture>
@@ -79,33 +79,33 @@ API & milestones: `web/README.md`. Deployment guide: `web/deploy/README.md`. Mil
 
 A typical flow — an **owner creates an organization** and **ordinary members join by self-registration**. Screenshots come from a local demo instance (sample names only).
 
-**① Sign-up / Sign-in entry** — register on first use, or log in with an existing account; use “forgot password” to request a reset link.
+**① Register / Log in** 
 
-![01 Login page](docs/screens/01-login.png)
+![01 Register](docs/screens/登录1.png)
 
-**② Register and create an organization (admin)** — fill in organization name, full name, email and password, then click “Create organization & start”. The registrant automatically becomes the organization owner (admin).
+**② Overview** 
 
-![02 Register & create org](docs/screens/02-register-org.png)
+![02 Overview](docs/screens/总览2.png)
 
-**③ Admin console** — owners/admins get the full navigation: **Chat / Dashboard / Organization Admin**, covering conversational Q&A, the ops dashboard and back-office configuration.
+**③ Dialogue**
 
-![03 Admin console](docs/screens/03-console-admin.png)
+![03 Dialogue](docs/screens/对话3.png)
 
-**④ Organization Admin · Members & roles** — on “Organization Admin → Members” you can list members, change roles, reset passwords and generate invite links. Tick “Allow self-registration” so new users can join as plain members without an invite — this is how ordinary colleagues enter the system.
+**④ Management**
 
-![04 Members admin](docs/screens/04-org-members.png)
+![04 Management](docs/screens/运维管理4.png)
 
-**⑤ Ordinary member joins by self-registration** — once open registration is on, the sign-up page shows the “Organization to join” selector pre-set to your org; fill in the details and click “Register & join”.
+**⑤ Connector**
 
-![05 Register & join](docs/screens/05-register-join.png)
+![05 Connector](docs/screens/连接器5.png)
 
-**⑥ Ordinary member console** — members only see **Chat / Dashboard** (no “Organization Admin” entry). Daily use happens here: ask questions and view maintenance data. Back-office management stays with admins, so members need no admin operations.
+**⑥ Model**
 
-![06 Member console](docs/screens/06-console-member.png)
+![06 Model](docs/screens/模型配置6.png)
 
-**⑦ Forgot password** — submit the account email to request a reset link (valid for 2 hours); if SMTP is not configured, an admin can generate a reset link directly from the Members page.
+**⑦ Monitoring**
 
-![07 Forgot password](docs/screens/07-forgot-password.png)
+![07 Monitoring](docs/screens/监控审计7.png)
 
 ---
 

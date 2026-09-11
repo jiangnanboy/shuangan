@@ -335,7 +335,9 @@ def list_invites(actor: MembershipDep, db: DbDep) -> list[InviteOut]:
     invites = db.scalars(
         select(Invite)
         .where(Invite.organization_id == actor.organization_id)
-        .order_by(Invite.created_at.desc())
+        # Invite has no created_at column; expiry is issued_at + a fixed window,
+        # so ordering by it still lists the newest invites first.
+        .order_by(Invite.expires_at.desc())
     ).all()
     return [InviteOut.model_validate(i) for i in invites]
 
