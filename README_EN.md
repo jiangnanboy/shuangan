@@ -37,7 +37,7 @@
 10. [MCP Server](#-mcp-server)
 11. [Deployment](#-deployment)
 12. [Development Guide](#-development-guide)
-13. [v0.3.0 Bug Fixes](#-v030-bug-fixes)
+13. [Version Updates](#-v040-updates--security-hardening--rest-completion)
 14. [License](#-license)
 
 ---
@@ -69,11 +69,12 @@ The `web/` directory ships a complete multi-tenant web console (FastAPI backend 
 | Agent gateway | Sessions, SSE message stream, two-turn propose-confirm for writes, persisted history |
 | Connector manager | Tenant CRUD / test connection, encrypted credentials, auto-inject CMMS into the chat agent |
 | Model manager | Per-tenant model settings: local Ollama or one unified online entry (Base URL + API key + model name) for any OpenAI-compatible provider (DeepSeek / Qwen etc., with one-click official-endpoint fill), encrypted keys, one-click test, overrides the global default LLM |
+| **Workflow builder** | **Visual drag-and-drop canvas**: drop step nodes, wire dependencies, configure inputs & error policies, save, run with one click, inspect per-step results and run history |
 | Ops dashboard | Assets / work orders / spare parts / alerts lists & details (direct CMMS reads, no LLM required) |
 | Monitoring | System health, tenant usage, session audit replay, cost estimate (platform allow-list) |
 | Production | Docker Compose stack, nginx/HTTPS, secrets management, UI zh/EN toggle |
 
-API & milestones: `web/README.md`. Deployment guide: `web/deploy/README.md`. Milestones P0-P8 complete (incl. tenant model settings, org admin, self-registration & password recovery); console backend tests: 64 passing.
+API & milestones: `web/README.md`. Deployment guide: `web/deploy/README.md`. Milestones P0-P8 complete (incl. tenant model settings, org admin, self-registration & password recovery, visual workflow builder); console backend tests: 78 passing.
 
 ### 🖼️ Console UI Tour (screenshots)
 
@@ -107,6 +108,49 @@ A typical flow — an **owner creates an organization** and **ordinary members j
 
 ![07 Monitoring](docs/screens/监控审计7.png)
 
+**⑧ Workflow canvas drag**
+
+![08 Workflow canvas drag](docs/screens/工作流画布拖动8.png)
+
+### 🔀 Visual Workflows (drag-and-drop)
+
+A no-code workflow entry for non-developers: log in → left menu「工作流」(Workflows). Build automation such as "alarm → diagnose → work order → notify" by mouse drag, no code.
+
+**Canvas capabilities:**
+
+| Capability | Description |
+|-----------|-------------|
+| Node palette | Grouped by category (CMMS / IoT / docs / messaging / calendar / domain services / LLM / notify); **connector nodes are auto-derived from framework introspection**, so new connector capabilities appear automatically |
+| Drag to create | Drag a palette item onto the canvas to create a step; move nodes freely, zoom, minimap |
+| Wire dependencies | Edges = `depends_on`; steps are **topologically sorted on save**, so execution order follows the canvas |
+| Step properties | Click a node to configure: name, error policy (stop/skip/retry/notify), retries, timeout, inputs (supports `{trigger.xxx}` / `{step_name}` templates), LLM prompt, notification template |
+| Triggers | Manual / schedule / condition / alarm (**all auto-runnable** via a background scheduler polling on an interval) |
+| Run | One-click run with live result: overall status, duration, per-step success/skipped/failed/error |
+| Run history | Every run is persisted and can be reviewed |
+
+**How to use:**
+
+1. First time, click「加载示例」(Load example) to load a complete "read assets → diagnose → work order → notify" flow, or click「+ 新建工作流」to start from scratch
+2. Drag steps from the node palette onto the canvas
+3. Drag from a node's right handle to a downstream node to wire the dependency
+4. Select a node and configure it in the right property panel (e.g. `read_spare_parts` with `asset_id = {trigger.asset_id}`)
+5. Click「保存」(admin), then「运行」to see the result; schedule/condition/alarm workflows auto-run once saved
+
+**Trigger configuration:**
+
+| Type | Config | Fires when |
+|------|--------|-----------|
+| Manual | none | 「运行」button clicked |
+| Schedule | `interval_seconds` | every N seconds |
+| Condition | `check_interval_seconds` + `condition_kind` (any critical asset / any open work order) | condition holds on each check |
+| Alarm | `check_interval_seconds` + asset IDs + parameter + threshold + operator | a sensor reading breaches the threshold (per asset) |
+
+**Current limits (later milestones):**
+
+- Step guards (`GuardCondition`) are unsupported (its `check` is a Python callable and cannot be serialised safely)
+- Scheduling is poll-based (default 30s granularity), not second-accurate cron
+- Node positions are transient editing state; only the logical relation (steps + edges) is persisted
+
 ---
 
 ## ✨ Feature Highlights
@@ -137,7 +181,7 @@ A typical flow — an **owner creates an organization** and **ordinary members j
 |---------|-------------|
 | **Natural language dialog** | Chat about maintenance issues in Chinese (or English) |
 | **RAG-augmented retrieval** | Retrieve answers from equipment manuals, work orders, and procedures |
-| **Multi-LLM support** | 100+ LLM providers via LiteLLM, including Chinese models |
+| **Multi-LLM support** | 100+ LLM providers via LiteLLM; built-in **domestic friendly aliases** (Qwen/Wenxin/Zhipu/Hunyuan/DeepSeek/Kimi etc. auto-resolved to official endpoints) |
 | **Chinese entity resolution** | Dictionary-based Chinese tokenization for industrial terms with precise entity matching |
 
 ---
@@ -300,7 +344,7 @@ await agent.start()
 ### Option 2: Programmatic Creation
 
 ```python
-from shuangan import Agent, Plant, Asset, AssetType
+from shuangan import Agent, Plant
 from shuangan.connectors.comms.dingtalk import DingTalkConnector
 
 plant = Plant(name="Shanghai Chemical Plant No.1")
@@ -309,8 +353,7 @@ dingtalk = DingTalkConnector(
     secret="SECxxx"
 )
 
-agent = Agent(plant=plant)
-await agent.add_channel(dingtalk)
+agent = Agent(plant=plant, channels=[dingtalk])
 await agent.start()
 ```
 
@@ -333,16 +376,22 @@ python agent_cn.py --llm qwen:qwen-plus
 
 ### LLM Configuration
 
-ShuangAn supports 100+ LLM providers via LiteLLM, with Chinese models working out of the box:
+ShuangAn ships a built-in **domestic LLM friendly-alias registry** — Chinese models work out of the box (auto-resolved to each provider's official OpenAI-compatible endpoint with its environment variable; no manual Base URL):
 
 | Provider | Config String | Environment Variable |
 |----------|--------------|---------------------|
-| **Qwen** (Alibaba Cloud) | `qwen:qwen-plus` | `DASHSCOPE_API_KEY` |
-| **Wenxin** (Baidu) | `wenxin:ernie-4.0` | `QIANFAN_API_KEY` + `QIANFAN_SECRET_KEY` |
-| **Zhipu AI** | `zhipu:glm-4` | `ZHIPUAI_API_KEY` |
-| **Tencent Hunyuan** | `hunyuan:hunyuan-pro` | `TENCENTCLOUD_SECRET_ID` + `TENCENTCLOUD_SECRET_KEY` |
+| **Qwen** (Alibaba Cloud) | `qwen:qwen-plus` (or `通义千问:qwen-plus`) | `DASHSCOPE_API_KEY` |
+| **Wenxin** (Baidu) | `wenxin:ernie-4.0` (or `文心一言:ernie-4.0`) | `QIANFAN_API_KEY` |
+| **Zhipu AI** | `zhipu:glm-4` (or `智谱:glm-4`) | `ZHIPUAI_API_KEY` |
+| **Tencent Hunyuan** | `hunyuan:hunyuan-pro` | `HUNYUAN_API_KEY` |
 | **DeepSeek** | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
-| **Ollama** | `ollama:llama3:8b` | No API key needed |
+| **Moonshot Kimi** | `moonshot:moonshot-v1-8k` (or `kimi:...`) | `MOONSHOT_API_KEY` |
+| **MiniMax** | `minimax:abab6.5s-chat` | `MINIMAX_API_KEY` |
+| **Baichuan** | `baichuan:baichuan2-turbo` | `BAICHUAN_API_KEY` |
+| **StepFun** | `stepfun:step-1-8k` | `STEPFUN_API_KEY` |
+| **Ollama** (local) | `ollama:llama3:8b` | No API key needed |
+
+> Omitting the model name uses that provider's default model (e.g. `qwen` → `qwen-plus`); passing an explicit `api_base` routes through your own gateway/relay without auto-resolution.
 
 Switching providers is one line:
 
@@ -862,6 +911,25 @@ src/shuangan/
 
 ---
 
+## 🛡️ v0.4.0 Updates — Security Hardening & REST Completion
+
+This release strengthens security and REST capabilities for Chinese deployment environments (intranet reverse proxies, cloud LLMs, domestic CMMS):
+
+| Area | Change |
+|------|--------|
+| Exception scrubbing | Library exception text (httpx/litellm/pyodbc URLs, tokens, hosts) no longer reaches the model / MCP / workflow results; `public_error_text` scrubs at every boundary |
+| Path safety | CMMS REST asset/work-order IDs go through `path_segment` (percent-encoded, `.`/`..` refused) |
+| Filter validation | `read_spare_parts` / `read_maintenance_history` refuse invalid filters and empty `asset_id` |
+| Log redaction | httpx request URLs and traceback frame locals no longer reach logs |
+| REST error mapping | Generic CMMS maps httpx failures to `ConnectorError`; writes flag "outcome unknown" |
+| Pagination guard | Malformed successful pages raise `ConnectorSchemaError` instead of reading as empty |
+| Bounded spare parts | `check_spare_parts` / MCP return `{"parts","total","truncated"}` (≤50, flagged incomplete) |
+| Chinese comms | WeChat/DingTalk/Feishu token & secret no longer leak into errors/logs |
+| MCP diagnosis | New `shuangan_diagnose_failure`, shared with the agent's ranking |
+| Maintenance history | SAP PM / Maximo / UpKeep declare `READ_MAINTENANCE_HISTORY` |
+
+---
+
 ## 🆕 v0.3.1 Updates
 
 This release syncs the latest upstream enhancements while keeping all ShuangAn localizations (Chinese tokenization, GB/T standard fields, WeChat/DingTalk/Feishu connectors, etc.):
@@ -923,6 +991,19 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list of changes.
 ## 📄 License
 
 This project is licensed under the **Apache License 2.0** — see the [LICENSE](LICENSE) file for details.
+
+### Open-source Attribution
+
+ShuangAn (双安) is built on the open-source project [Machina](https://github.com/LGDiMaggio/machina) .
+
+ShuangAn adds the following enhancements for the Chinese industrial environment (new/modified relative to upstream):
+
+- Domestic LLM friendly-alias registry (Qwen / Wenxin / Zhipu / Hunyuan / DeepSeek / Kimi / MiniMax / Baichuan / StepFun, out of the box)
+- WeChat / DingTalk / Feishu and DingTalk / Feishu calendar connectors
+- Autonomous predictive-maintenance module (AutonomousMonitor / TrendPredictor / DecisionEngine)
+- GB/T national-standard field alignment and Chinese industrial-term entity resolution
+- RAGForge / Qdrant domestic RAG retrieval integration
+- Multi-tenant web console (ShuangAn Console)
 
 ---
 

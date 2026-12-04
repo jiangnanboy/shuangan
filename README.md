@@ -37,7 +37,7 @@
 10. [MCP Server](#-mcp-server)
 11. [部署](#-部署)
 12. [开发指南](#-开发指南)
-13. [v0.3.0 修复记录](#-v030-修复记录)
+13. [版本更新](#-v040-更新安全加固与-rest-能力完善)
 14. [许可证](#-许可证)
 
 ---
@@ -68,12 +68,13 @@
 | 多租户 IAM | Organization / Member / Role（owner/admin/member/viewer）、注册登录、JWT、邀请 |
 | Agent 网关 | 会话管理、SSE 消息流、写操作 propose-confirm 两轮确认、历史持久化 |
 | 连接器管理 | 租户级 CRUD / 测试连接、凭据加密存储、CMMS 自动注入对话 Agent |
-| 模型管理 | 租户级模型设置页：本地 Ollama 或线上 OpenAI 兼容接口（Base URL + API Key + 模型名，支持 DeepSeek/通义千问等，含官方端点快捷填充），密钥加密存储、一键测试连通、覆盖全局默认模型 |
+| 模型管理 | 租户级模型设置页：本地 Ollama 或线上 OpenAI 兼容接口（Base URL + API Key + 模型名）；**国产 9 家官方端点一键快捷填充**（通义千问/DeepSeek/智谱/文心/混元/Kimi/MiniMax/百川/阶跃），密钥加密存储、一键测试连通、覆盖全局默认模型 |
+| **工作流编排** | **可视化拖拽画布**：拖入步骤节点、连线定义依赖、配置参数与失败策略、保存后一键运行、查看每步结果与运行历史 |
 | 运维看板 | 设备 / 工单 / 备件 / 预警列表与详情（直连 CMMS，不依赖 LLM） |
 | 监控大盘 | 系统健康、租户用量、会话审计回放、成本估算（平台白名单） |
 | 生产部署 | Docker Compose 全栈、nginx/HTTPS、密钥管理、前端中/EN 切换 |
 
-接口与里程碑见 `web/README.md`；部署指南见 `web/deploy/README.md`。里程碑 P0-P8 全部完成（含租户模型设置、组织管理后台、自助注册与密码找回），控制台后端测试 64 项通过。
+接口与里程碑见 `web/README.md`；部署指南见 `web/deploy/README.md`。里程碑 P0-P8 全部完成（含租户模型设置、组织管理后台、自助注册与密码找回、可视化工作流编排），控制台后端测试 78 项通过。
 
 ### 🖼️ 控制台界面导览（截图）
 
@@ -107,6 +108,49 @@
 
 ![07 监控审计](docs/screens/监控审计7.png)
 
+**⑧ 工作流画布拖动**
+
+![08 工作流画布拖动](docs/screens/工作流画布拖动8.png)
+
+### 🔀 可视化工作流（拖拽编排）
+
+面向非开发者的工作流编排入口：登录控制台 → 左侧菜单「工作流」即可进入，无需写代码，鼠标拖拽即可搭建「告警 → 诊断 → 工单 → 通知」等自动化流程。
+
+**画布支持的功能：**
+
+| 功能 | 说明 |
+|------|------|
+| 节点面板 | 按类别分组（CMMS / IoT / 文档 / 通信 / 日历 / 领域服务 / LLM / 通知），**连接器节点自动从框架能力自省生成**，新增连接器能力会自动出现 |
+| 拖拽建节点 | 从面板拖入画布即创建一个步骤；节点可自由移动、缩放画布（含小地图） |
+| 连线定义依赖 | 节点间连线 = `depends_on`，保存时按连线**拓扑排序**，执行顺序跟随画布依赖 |
+| 步骤属性 | 点选节点后配置：步骤名、失败策略（停止/跳过/重试/通知）、重试次数、超时、输入参数（支持 `{trigger.xxx}` / `{步骤名}` 模板）、LLM 提示词、通知模板 |
+| 触发器 | 手动 / 定时 / 条件 / 告警（**均支持自动运行**：后台调度器按间隔轮询触发） |
+| 运行 | 一键运行并实时展示：整体状态、耗时、每步成功/跳过/失败/错误 |
+| 运行历史 | 每次运行存为一条记录，可回看历史结果 |
+
+**使用方法：**
+
+1. 首次使用可点「加载示例」载入一条「读取设备 → 诊断 → 工单 → 通知」的完整流程，快速了解画布；也可点「+ 新建工作流」从零开始
+2. 从「节点」面板把步骤拖入中间画布
+3. 从节点右侧圆点拖到下游节点，建立依赖连线
+4. 点选节点，在右侧「步骤属性」面板配置参数（如 `read_spare_parts` 填 `asset_id = {trigger.asset_id}`）
+5. 点「保存」（管理员），再点「运行」查看结果；定时/条件/告警工作流保存后即由后台调度器自动运行
+
+**触发器配置：**
+
+| 类型 | 配置项 | 触发时机 |
+|------|--------|---------|
+| 手动 | 无 | 点「运行」按钮 |
+| 定时 | `interval_seconds` | 每隔 N 秒自动运行 |
+| 条件 | `check_interval_seconds` + `condition_kind`（存在关键设备 / 存在未关闭工单） | 每 N 秒检查，条件成立时运行 |
+| 告警 | `check_interval_seconds` + 设备 ID + 参数 + 阈值 + 运算符 | 传感器读数越限时，按设备逐个运行 |
+
+**当前限制（后续里程碑）：**
+
+- 步骤条件分支（`GuardCondition`）暂不支持（其 `check` 是 Python 函数，可视化下无法安全序列化）
+- 定时器为轮询式（默认 30 秒粒度），非精确到秒的 cron
+- 画布节点位置为临时编辑态，仅持久化逻辑关系（步骤 + 连线）
+
 ---
 
 ## ✨ 功能亮点
@@ -137,7 +181,7 @@
 |-----|------|
 | **自然语言对话** | 用中文与系统对话，提问设备维护问题 |
 | **RAG 增强检索** | 基于设备手册、历史工单、维护规程等资料检索答案 |
-| **多 LLM 支持** | 通过 LiteLLM 支持 100+ LLM 提供商，包括国内主流模型 |
+| **多 LLM 支持** | 通过 LiteLLM 支持 100+ LLM 提供商；内置**国产友好别名**（通义千问/文心/智谱/混元/DeepSeek/Kimi 等自动解析官方端点） |
 | **中文实体解析** | 基于字典的中文工业术语分词，精准匹配设备实体 |
 
 ---
@@ -300,7 +344,7 @@ await agent.start()
 ### 方式 2：编程式创建
 
 ```python
-from shuangan import Agent, Plant, Asset, AssetType
+from shuangan import Agent, Plant
 from shuangan.connectors.comms.dingtalk import DingTalkConnector
 
 plant = Plant(name="上海化工一厂")
@@ -309,8 +353,7 @@ dingtalk = DingTalkConnector(
     secret="SECxxx"
 )
 
-agent = Agent(plant=plant)
-await agent.add_channel(dingtalk)
+agent = Agent(plant=plant, channels=[dingtalk])
 await agent.start()
 ```
 
@@ -333,16 +376,22 @@ python agent_cn.py --llm qwen:qwen-plus
 
 ### LLM 配置
 
-ShuangAn 通过 LiteLLM 支持 100+ LLM 提供商，国内模型开箱即用：
+ShuangAn 内置**国产大模型友好别名注册表**，国内主流模型开箱即用——自动解析到各家官方 OpenAI 兼容端点并读取对应环境变量，无需手动配 Base URL：
 
 | 提供商 | 配置字符串 | 环境变量 |
 |-----|---------|--------|
-| **通义千问** | `qwen:qwen-plus` | `DASHSCOPE_API_KEY` |
-| **文心一言** | `wenxin:ernie-4.0` | `QIANFAN_API_KEY` + `QIANFAN_SECRET_KEY` |
-| **智谱 AI** | `zhipu:glm-4` | `ZHIPUAI_API_KEY` |
-| **腾讯混元** | `hunyuan:hunyuan-pro` | `TENCENTCLOUD_SECRET_ID` + `TENCENTCLOUD_SECRET_KEY` |
+| **通义千问** | `qwen:qwen-plus`（或 `通义千问:qwen-plus`） | `DASHSCOPE_API_KEY` |
+| **文心一言** | `wenxin:ernie-4.0`（或 `文心一言:ernie-4.0`） | `QIANFAN_API_KEY` |
+| **智谱 AI** | `zhipu:glm-4`（或 `智谱:glm-4`） | `ZHIPUAI_API_KEY` |
+| **腾讯混元** | `hunyuan:hunyuan-pro` | `HUNYUAN_API_KEY` |
 | **DeepSeek** | `deepseek:deepseek-chat` | `DEEPSEEK_API_KEY` |
-| **Ollama** | `ollama:llama3:8b` | 无需 API Key |
+| **月之暗面 Kimi** | `moonshot:moonshot-v1-8k`（或 `kimi:...`） | `MOONSHOT_API_KEY` |
+| **MiniMax** | `minimax:abab6.5s-chat` | `MINIMAX_API_KEY` |
+| **百川智能** | `baichuan:baichuan2-turbo` | `BAICHUAN_API_KEY` |
+| **阶跃星辰** | `stepfun:step-1-8k` | `STEPFUN_API_KEY` |
+| **Ollama（本地）** | `ollama:llama3:8b` | 无需 API Key |
+
+> 只写别名不写模型名时使用该家缺省模型（如 `qwen` → `qwen-plus`）；显式给 `api_base` 则走自建网关/中转，不自动解析。
 
 切换提供商只需一行：
 
@@ -500,25 +549,29 @@ alarm = Alarm(
 from shuangan.domain import FailureMode
 
 fm = FailureMode(
-    id="FM-BEAR-WEAR-01",
+    code="FM-BEAR-WEAR-01",
     name="轴承磨损",
-    iso_code="BPFD",        # ISO 14224 故障码
-    gb_code="0401",         # GB/T 40641 故障码
-    description="轴承内圈或外圈磨损导致的性能退化",
+    category="mechanical",
+    mechanism="fatigue",
+    iso_14224_code="BPFD",     # ISO 14224 故障码
+    gb_failure_code="0401",    # GB/T 40641 故障码
+    typical_indicators=["vibration_velocity_mm_s", "temperature_c"],
+    recommended_actions=["更换轴承", "检查润滑"],
 )
 ```
 
 ### MaintenancePlan（维护计划）
 
 ```python
-from shuangan.domain import MaintenancePlan
+from shuangan.domain import Interval, MaintenancePlan
 
 plan = MaintenancePlan(
     id="MP-2024-001",
     asset_id="P-201",
     name="季度润滑保养",
-    interval_days=90,
-    interval_hours=2160,
+    interval=Interval(months=3),  # 或 Interval(days=90) / Interval(hours=2160)
+    tasks=["检查润滑状态", "补充润滑脂"],
+    required_skills=["机械"],
 )
 ```
 
@@ -530,10 +583,9 @@ plan = MaintenancePlan(
 from shuangan.domain import SparePart
 
 part = SparePart(
-    id="SP-SKF-6312",
-    name="深沟球轴承 6312-2RS1",
     sku="SKF-6312-2RS1",
-    quantity_on_hand=3,
+    name="深沟球轴承 6312-2RS1",
+    stock_quantity=3,
     reorder_point=2,
     compatible_assets=["P-201", "P-202"],
 )
@@ -547,7 +599,7 @@ part = SparePart(
 
 | 连接器 | 说明 | 能力 |
 |-------|------|------|
-| `GenericCmmsConnector` | 通用 REST CMMS（零 Python 映射，YAML 配置） | 设备、工单、备件、故障模式 |
+| `GenericCmmsConnector` | 通用 REST CMMS（零 Python 映射，YAML 配置；REST 端点可配备件/历史读取） | 设备、工单、备件、维护计划、维保历史、故障模式 |
 | `SapPmConnector` | SAP PM OData（S/4HANA） | 设备、工单、备件（BOM） |
 | `MaximoConnector` | IBM Maximo OSLC/JSON | 设备、工单、备件、故障码 |
 | `UpKeepConnector` | UpKeep REST v2 | 设备、工单、备件 |
@@ -704,10 +756,11 @@ python -m shuangan.mcp --config config.yaml --port 8000
 
 ### 功能
 
-- **工具自动注册** — 根据连接器能力自动生成 MCP 工具
+- **工具自动注册** — 根据连接器能力自动生成 MCP 工具（含 `shuangan_diagnose_failure` 故障模式目录匹配）
 - **资源暴露** — 设备详情、工单、故障分类、能力自描述（`shuangan://v1/capabilities`）等
 - **预置提示词** — 诊断、预防性计划、历史摘要
 - **认证支持** — 静态 Bearer Token 认证，可扩展 `TokenVerifier` 接入 Vault/AKV
+- **失败隔离** — 所有工具/资源经脱敏包装，库异常文本（URL/token/主机名）不会返回给 MCP 客户端
 
 ---
 
@@ -814,7 +867,9 @@ src/shuangan/
 ├── agent/                  # Agent 运行时
 │   ├── runtime.py          # 核心 Agent 循环
 │   ├── entity_resolver.py  # 实体解析（含中文分词）
-│   └── prompts.py          # 提示词模板
+│   ├── prompts.py          # 提示词模板 + 路径脱敏
+│   ├── diagnosis.py        # 故障模式目录匹配（Agent/MCP 共享）
+│   ├── maintenance_schedule.py / spare_parts.py / tool_errors.py
 ├── autonomous/             # 自主监控模块
 │   ├── monitor.py          # 自主监控器
 │   ├── predictor.py        # 趋势预测器
@@ -833,7 +888,7 @@ src/shuangan/
 │   ├── provider.py         # LiteLLM 桥接
 │   └── tools.py            # 工具定义
 ├── connectors/             # 连接器生态
-│   ├── cmms/               # CMMS 连接器
+│   ├── cmms/               # CMMS 连接器（含 filters/paths/status/_http_errors 安全基础件）
 │   ├── iot/                # IoT 连接器
 │   ├── docs/               # 文档/知识库连接器
 │   ├── comms/              # 通信平台连接器
@@ -859,6 +914,25 @@ src/shuangan/
 ├── cli.py                  # shuang 命令行入口（shuang describe）
 └── exceptions.py           # 异常层次
 ```
+
+---
+
+## 🛡️ v0.4.0 更新：安全加固与 REST 能力完善
+
+本版本面向国内部署环境（内网反代、云端 LLM、国产 CMMS）强化了安全与 REST 能力：
+
+| 类别 | 说明 |
+|-----|------|
+| 异常文本脱敏 | 库异常（httpx/litellm/pyodbc）的 URL、token、主机名不再泄漏到模型/MCP/工作流结果，统一由 `public_error_text` 在边界处脱敏（仅展示异常类型，详情入服务端日志） |
+| 路径安全 | CMMS REST 的资产/工单 ID 经 `path_segment` 百分号编码并拒绝 `.`/`..` 穿越（防 nginx 反代规范化后的越权访问） |
+| 过滤器校验 | `read_spare_parts`/`read_maintenance_history` 拒绝非法过滤器与空 asset_id（防止把整库库存/工单误当某资产数据） |
+| 日志脱敏 | httpx 请求 URL、traceback 帧局部变量不再进日志（适配等保 2.0 日志审计） |
+| REST 错误映射 | Generic CMMS 统一把 httpx 异常映射为 `ConnectorError` 家族；写操作明确标注「结果未知，可能已生效」 |
+| 分页防护 | 成功但畸形的分页响应（错误包络/items_path 不匹配/非对象记录）报 `ConnectorSchemaError` 而非读成空列表 |
+| 备件结果封顶 | `check_spare_parts` 与 MCP 工具返回 `{"parts","total","truncated"}`（最多 50 条并标注不完整） |
+| 国产通信平台 | 钉钉/飞书/企业微信连接器的 token/secret 不再进异常消息与日志 |
+| MCP 诊断工具 | 新增 `shuangan_diagnose_failure`，与 Agent 侧共用同一目录匹配与排名 |
+| 维保历史能力 | SAP PM / Maximo / UpKeep 补齐 `READ_MAINTENANCE_HISTORY` 能力声明 |
 
 ---
 
@@ -923,6 +997,19 @@ src/shuangan/
 ## 📄 许可证
 
 本项目采用 **Apache License 2.0** 许可证 — 详见 [LICENSE](LICENSE) 文件。
+
+### 开源声明
+
+ShuangAn（双安）基于开源项目 [Machina](https://github.com/LGDiMaggio/machina) 二次开发。
+
+ShuangAn 面向中国工业环境做了以下增强（相对上游的新增/修改）：
+
+- 国产大模型友好别名注册表（通义千问 / 文心一言 / 智谱 / 混元 / DeepSeek / Kimi / MiniMax / 百川 / 阶跃星辰，开箱即用）
+- 微信 / 钉钉 / 飞书及钉钉 / 飞书日历连接器
+- 自主预测维护模块（AutonomousMonitor / TrendPredictor / DecisionEngine）
+- GB/T 国家标准字段对齐、中文工业术语实体解析
+- RAGForge / Qdrant 国产 RAG 检索集成
+- 多租户 Web 控制台（ShuangAn Console）
 
 ---
 

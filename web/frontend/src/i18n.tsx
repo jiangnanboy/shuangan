@@ -193,7 +193,6 @@ const EN: Record<string, string> = {
   "设置（机密已脱敏）": "Settings (secrets masked)",
 
   // model settings
-  "模型设置": "Model settings",
   "提供商": "Provider",
   "模型名称": "Model name",
   "Ollama（本地部署）": "Ollama (local)",

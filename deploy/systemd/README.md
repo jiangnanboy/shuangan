@@ -43,8 +43,8 @@ sudo journalctl -u shuangan -f
 tail -f /var/log/shuangan/shuangan.log
 tail -f /var/log/shuangan/shuangan.err
 
-# Trace files (JSONL action traces)
-ls /var/lib/shuangan/traces/
+# 追踪导出（可选）：JSONL 追踪需在 Agent 代码中显式接入 JSONLExporter
+# （见 observability/export/jsonl.py），服务本身不会自动写 traces 目录。
 ```
 
 ## Upgrade

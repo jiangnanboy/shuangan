@@ -18,7 +18,7 @@ import structlog
 
 from shuangan.connectors.comms.base_enterprise import BaseEnterpriseMessagingConnector
 from shuangan.connectors.comms.types import MessageHandler
-from shuangan.exceptions import ConnectorError
+from shuangan.exceptions import ConnectorAuthError, ConnectorError
 
 logger = structlog.get_logger(__name__)
 
@@ -113,8 +113,10 @@ class DingTalkConnector(BaseEnterpriseMessagingConnector):
 
             logger.debug("access_token_obtained", connector="DingTalkConnector")
         except Exception as exc:
-            logger.error("token_failed", error=str(exc), connector="DingTalkConnector")
-            raise ConnectorError(f"Failed to get access token: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the request
+            # URL with the appsecret in its query string.
+            logger.error("token_failed", error_type=type(exc).__name__, connector="DingTalkConnector")
+            raise ConnectorAuthError("DingTalk rejected the app credentials") from exc
 
     async def send_message(
         self,
@@ -170,8 +172,10 @@ class DingTalkConnector(BaseEnterpriseMessagingConnector):
                 msgtype="custom_robot",
             )
         except Exception as exc:
-            logger.error("send_failed", error=str(exc), connector="DingTalkConnector")
-            raise ConnectorError(f"Failed to send message: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the webhook
+            # URL, whose query holds the robot's access_token.
+            logger.error("send_failed", error_type=type(exc).__name__, connector="DingTalkConnector")
+            raise ConnectorError("DingTalk custom robot send failed") from exc
 
     async def _send_enterprise_message(self, chat_id: str, text: str, msgtype: str) -> None:
         """通过企业内部机器人发送消息"""
@@ -205,8 +209,10 @@ class DingTalkConnector(BaseEnterpriseMessagingConnector):
                 msgtype="enterprise_robot",
             )
         except Exception as exc:
-            logger.error("send_failed", error=str(exc), connector="DingTalkConnector")
-            raise ConnectorError(f"Failed to send message: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the request
+            # URL, whose query holds the access_token.
+            logger.error("send_failed", error_type=type(exc).__name__, connector="DingTalkConnector")
+            raise ConnectorError("DingTalk enterprise message send failed") from exc
 
     def _generate_sign(self) -> tuple[str, int]:
         """生成自定义机器人的签名

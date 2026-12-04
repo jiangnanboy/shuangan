@@ -1,21 +1,15 @@
-# ============================================================
-# ShuangAn (双安) v0.3.2 — Python 依赖清单
-# 面向中国工业环境的预测性维护 AI Agent 框架
+﻿# ============================================================
+# ShuangAn (鍙屽畨) v0.4.0 鈥?Python 渚濊禆娓呭崟
+# 闈㈠悜涓浗宸ヤ笟鐜鐨勯娴嬫€х淮鎶?AI Agent 妗嗘灦
 # ============================================================
 # Python >= 3.11
 #
-# 安装方式：
-#   pip install -r requirements.txt              # 仅核心依赖
-#   pip install -r requirements.txt -r requirements-optional.txt  # 含可选依赖
-#   pip install -r requirements-dev.txt           # 开发依赖（含测试）
+# 瀹夎鏂瑰紡锛?#   pip install -r requirements.txt              # 浠呮牳蹇冧緷璧?#   pip install -r requirements.txt -r requirements-optional.txt  # 鍚彲閫変緷璧?#   pip install -r requirements-dev.txt           # 寮€鍙戜緷璧栵紙鍚祴璇曪級
 #
-# 本文件与 pyproject.toml 的 [project] 核心依赖保持一致。
-# 按需功能（LLM / MQTT / OPC UA / 国内通信 / docs-rag 等）请使用 extras：
-#   pip install shuangan-ai[litellm,mqtt,opcua,chinese-chat]
-# 集成测试依赖 pytest-httpx 见 requirements-dev.txt。
-# ============================================================
+# 鏈枃浠朵笌 pyproject.toml 鐨?[project] 鏍稿績渚濊禆淇濇寔涓€鑷淬€?# 鎸夐渶鍔熻兘锛圠LM / MQTT / OPC UA / 鍥藉唴閫氫俊 / docs-rag 绛夛級璇蜂娇鐢?extras锛?#   pip install shuangan-ai[litellm,mqtt,opcua,chinese-chat]
+# 闆嗘垚娴嬭瘯渚濊禆 pytest-httpx 瑙?requirements-dev.txt銆?# ============================================================
 
-# ── 核心依赖（必须安装） ──────────────────────────────────────
+# 鈹€鈹€ 鏍稿績渚濊禆锛堝繀椤诲畨瑁咃級 鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€鈹€
 pydantic>=2.0
 structlog>=24.0
 pyyaml>=6.0

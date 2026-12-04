@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import OrgLLMConfig
 from app.services.crypto import decrypt_text
+from shuangan.agent.tool_errors import public_error_text
 
 # fallback endpoint for a local Ollama server when the user leaves base_url blank
 OLLAMA_DEFAULT_BASE_URL = "http://localhost:11434"
@@ -81,6 +82,20 @@ def catalog() -> list[dict[str, Any]]:
         {k: meta[k] for k in ("provider", "label", "description", "needs_api_key", "needs_base_url")}
         | {"model_hint": meta["model_hint"]}
         for meta in _PROVIDER_META
+    ]
+
+
+def known_endpoints() -> list[dict[str, str]]:
+    """官方端点快捷填充选项，来自框架国产注册表（``shuangan.llm.domestic``）。
+
+    模型页的「Base URL」一键填充用：每家国产提供商给出官方 OpenAI 兼容端点
+    与缺省模型名，管理员选中即填，无需手工查找。与前端不再各自硬编码。
+    """
+    from shuangan.llm.domestic import DOMESTIC_LLM_PROVIDERS
+
+    return [
+        {"label": entry.display_name, "url": entry.api_base, "model": entry.default_model}
+        for entry in DOMESTIC_LLM_PROVIDERS.values()
     ]
 
 
@@ -241,7 +256,10 @@ async def test_llm(
     except ImportError as exc:
         return {"ok": False, "message": f"{exc}（请先为部署安装 litellm）"}
     except Exception as exc:  # network / auth / provider errors
-        return {"ok": False, "message": f"调用失败：{type(exc).__name__}: {str(exc)[:400]}"}
+        # public_error_text keeps a litellm exception's URL/key out of the API
+        # response: an LLMError keeps its scrubbed message, anything else is
+        # shown by its type only (the detail stays in the server log).
+        return {"ok": False, "message": f"调用失败：{public_error_text(exc)}"}
     elapsed_ms = int((time.monotonic() - started) * 1000)
     return {
         "ok": True,

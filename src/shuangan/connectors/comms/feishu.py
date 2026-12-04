@@ -13,7 +13,7 @@ import structlog
 
 from shuangan.connectors.comms.base_enterprise import BaseEnterpriseMessagingConnector
 from shuangan.connectors.comms.types import MessageHandler
-from shuangan.exceptions import ConnectorError
+from shuangan.exceptions import ConnectorAuthError, ConnectorError
 
 logger = structlog.get_logger(__name__)
 
@@ -96,8 +96,10 @@ class FeishuConnector(BaseEnterpriseMessagingConnector):
 
             logger.debug("tenant_token_obtained", connector="FeishuConnector")
         except Exception as exc:
-            logger.error("token_failed", error=str(exc), connector="FeishuConnector")
-            raise ConnectorError(f"Failed to get tenant access token: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the request
+            # body/URL with the app_secret.
+            logger.error("token_failed", error_type=type(exc).__name__, connector="FeishuConnector")
+            raise ConnectorAuthError("Feishu rejected the app credentials") from exc
 
     async def send_message(
         self,
@@ -145,8 +147,10 @@ class FeishuConnector(BaseEnterpriseMessagingConnector):
                 connector="FeishuConnector",
             )
         except Exception as exc:
-            logger.error("send_failed", error=str(exc), connector="FeishuConnector")
-            raise ConnectorError(f"Failed to send message: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the request
+            # headers, whose Authorization holds the tenant access token.
+            logger.error("send_failed", error_type=type(exc).__name__, connector="FeishuConnector")
+            raise ConnectorError("Feishu send message failed") from exc
 
     async def listen(
         self,

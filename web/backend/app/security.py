@@ -11,7 +11,7 @@ import base64
 import hashlib
 import hmac
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import jwt
 
@@ -48,7 +48,7 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def _now() -> datetime:
-    return datetime.utcnow()
+    return datetime.now(timezone.utc)
 
 
 def create_token(user_id: str, token_type: TokenType, *, expires_minutes: int | None = None) -> str:

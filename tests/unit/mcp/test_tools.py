@@ -241,8 +241,10 @@ class TestListSpareParts:
         conn.read_spare_parts = AsyncMock(return_value=parts)
         runtime = shuanganRuntime(connectors={"cmms": conn})
         result = await shuangan_list_spare_parts(_make_ctx(runtime))
-        assert len(result) == 1
-        assert result[0]["sku"] == "BRG-6205"
+        # Bounded result: {"parts": [...], "total": n, "truncated": bool}
+        assert result["total"] == 1
+        assert result["truncated"] is False
+        assert result["parts"][0]["sku"] == "BRG-6205"
 
 
 class TestGetMaintenancePlan:

@@ -23,6 +23,7 @@ from app.models import OrgLLMConfig, Role, User, role_rank, utcnow
 from app.schemas import (
     LLMConfigOut,
     LLMConfigUpdate,
+    LLMKnownEndpointOut,
     LLMProviderCatalogItemOut,
     LLMStatusOut,
     LLMTestResult,
@@ -129,6 +130,12 @@ def _upsert_config(
 def provider_catalog(membership: MembershipDep) -> list[LLMProviderCatalogItemOut]:
     """Model providers the console supports (public catalog)."""
     return [LLMProviderCatalogItemOut(**item) for item in llm_service.catalog()]
+
+
+@router.get("/known-endpoints", response_model=list[LLMKnownEndpointOut])
+def known_endpoints(membership: MembershipDep) -> list[LLMKnownEndpointOut]:
+    """官方端点快捷填充选项（国产提供商，源自框架注册表）。"""
+    return [LLMKnownEndpointOut(**item) for item in llm_service.known_endpoints()]
 
 
 @router.get("", response_model=LLMStatusOut)

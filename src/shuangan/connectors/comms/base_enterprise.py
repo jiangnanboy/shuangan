@@ -92,7 +92,7 @@ class BaseEnterpriseMessagingConnector(abc.ABC):
             except Exception as exc:
                 return ConnectorHealth(
                     status=ConnectorStatus.UNHEALTHY,
-                    message=f"Webhook test failed: {exc}",
+                    message=f"Webhook test failed ({type(exc).__name__})",
                 )
         return ConnectorHealth(status=ConnectorStatus.HEALTHY, message="Connected")
 

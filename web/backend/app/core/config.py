@@ -89,6 +89,13 @@ class Settings(BaseSettings):
     # --- cors ---------------------------------------------------------
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # --- workflow scheduler (P9) ----------------------------------------
+    # Background loop that auto-runs workflows with schedule/condition/alarm
+    # triggers. Disabled automatically in the test env; tick is the polling
+    # interval in seconds.
+    workflow_scheduler_enabled: bool = True
+    workflow_scheduler_tick_seconds: float = 30.0
+
     # --- password reset e-mail (optional) --------------------------------
     # When smtp_host is left blank the console skips outgoing mail: the "forgot
     # password" request answers generically and org admins generate reset links

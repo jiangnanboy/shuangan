@@ -1,7 +1,7 @@
 """Pydantic models for the Generic SQL connector YAML schema.
 
 The YAML schema tells GenericSqlConnector how to map database tables
-and columns to shuangan domain entity fields.
+and columns to ShuangAn domain entity fields.
 """
 
 from __future__ import annotations
@@ -15,7 +15,14 @@ _SQL_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
 
 
 class FieldMapping(BaseModel):
-    """Mapping from one database column to a domain entity field."""
+    """Mapping from one database column to a domain entity field.
+
+    List-valued entity fields (e.g. ``Asset.failure_modes``,
+    ``FailureMode.detection_methods``) map to a single string column
+    containing semicolon-delimited values, e.g.
+    ``"BEAR-WEAR-01;SEAL-LEAK-01"``.  The connector splits on ``;``,
+    strips whitespace from each entry, and drops empty entries.
+    """
 
     column: str = Field(..., description="Database column name")
     coerce: str | None = Field(
@@ -30,11 +37,17 @@ class FieldMapping(BaseModel):
 
 
 class TableMapping(BaseModel):
-    """Mapping from a database table/query to a domain entity type."""
+    """Mapping from a database table/query to a domain entity type.
+
+    A ``FailureMode`` mapping turns a table or view into a failure-mode
+    catalog source; the connector then declares
+    ``Capability.READ_FAILURE_MODES`` and serves the rows through
+    ``read_failure_modes()``.
+    """
 
     query: str = Field(..., description="SQL SELECT query for reading")
     entity: Literal["Asset", "WorkOrder", "FailureMode"] = Field(
-        ..., description="Target shuangan domain entity type"
+        ..., description="Target ShuangAn domain entity type"
     )
     fields: dict[str, FieldMapping] = Field(
         ..., min_length=1, description="entity_field_name → FieldMapping"
@@ -97,6 +110,16 @@ class SqlConnectorConfig(BaseModel):
     ebcdic_codepage: str = Field(
         default="cp037",
         description="EBCDIC codepage for strip_ebcdic coercer",
+    )
+    query_timeout: int | None = Field(
+        default=None,
+        ge=1,
+        le=3600,
+        description=(
+            "Seconds one SQL statement may run before the driver stops it (ODBC query "
+            "timeout, JDBC Statement.setQueryTimeout). Unset keeps the driver's own "
+            "setting, usually no limit; what a driver does with it varies"
+        ),
     )
     retry: SqlRetryConfig = Field(default_factory=SqlRetryConfig)
 

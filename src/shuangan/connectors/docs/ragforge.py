@@ -22,15 +22,16 @@ logger = structlog.get_logger(__name__)
 
 # 尝试导入 RAGForge
 RAGFORGE_AVAILABLE = False
+# 模块导入时不输出日志（structlog 默认写 stdout，会污染子进程测试的 stdout）。
+# 可用性在首次使用时（connect()）再报告。
 try:
     from ragforge.pipeline import SearchPipeline
     from ragforge.models import FastembedEmbedder, FastembedReranker
     from ragforge.retrieval import BM25Retriever
     from ragforge.config import ModelConfig, PipelineConfig
     RAGFORGE_AVAILABLE = True
-    logger.info("RAGForge SDK 已加载")
 except ImportError:
-    logger.warning("RAGForge SDK 未安装，将使用备选方案")
+    pass
 
 
 class RAGForgeConnector:

@@ -28,6 +28,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import Organization
 from app.services.connectors import build_connector, load_agent_specs
+from shuangan.agent.tool_errors import public_error_text
+from shuangan.connectors.capabilities import Capability
 
 logger = structlog.get_logger(__name__)
 
@@ -82,7 +84,12 @@ async def _cmms_for(db: Session, organization: Organization) -> Any:
     except asyncio.TimeoutError as exc:
         raise OpsUnavailable("资产连接器连接超时。") from exc
     except Exception as exc:
-        raise OpsUnavailable(f"资产连接器连接失败：{type(exc).__name__}: {str(exc)[:300]}") from exc
+        # public_error_text keeps a library exception's URL/token out of the
+        # API response: a shuangan error keeps its scrubbed message, anything
+        # else is shown by its type only.
+        raise OpsUnavailable(
+            f"资产连接器连接失败：{public_error_text(exc)}"
+        ) from exc
     return connector
 
 
@@ -94,7 +101,7 @@ async def _read_all(connector: Any, method: str) -> list[Any]:
         return await fn() or []
     except Exception as exc:  # connector may raise when not connected etc.
         logger.warning("ops_read_failed", method=method, error=str(exc)[:200])
-        raise OpsUnavailable(f"读取{method}失败：{str(exc)[:300]}") from exc
+        raise OpsUnavailable(f"读取{method}失败：{public_error_text(exc)}") from exc
 
 
 # --- mappers ----------------------------------------------------------------
@@ -108,9 +115,35 @@ WORK_ORDER_KEYS = [
     "id", "type", "priority", "status", "asset_id",
     "description", "due_date", "created_at",
 ]
-SPARE_PART_KEYS = [
-    "id", "name", "sku", "quantity_on_hand", "reorder_point", "compatible_assets",
-]
+
+
+def _spare_rows(raw: list[Any]) -> list[dict[str, Any]]:
+    """Map spare parts (pydantic objects or plain dicts) to the API row shape.
+
+    The framework's :class:`~shuangan.domain.spare_part.SparePart` names the
+    stock level ``stock_quantity`` and uses ``sku`` as its identifier, while
+    the console API contract exposes ``id`` and ``quantity_on_hand``. Both a
+    framework object and a plain dict (test doubles / older connectors) are
+    accepted: ``id`` falls back to ``sku``, and ``quantity_on_hand`` falls
+    back to the legacy ``quantity_on_hand`` key on a dict.
+    """
+    out: list[dict[str, Any]] = []
+    for p in raw:
+        sku = _text(_field(p, "sku"))
+        stock = _field(p, "stock_quantity")
+        if stock in (None, ""):
+            stock = _field(p, "quantity_on_hand", 0)
+        out.append(
+            {
+                "id": _field(p, "id", sku) or sku,
+                "name": _text(_field(p, "name")),
+                "sku": sku,
+                "quantity_on_hand": _text(stock),
+                "reorder_point": _text(_field(p, "reorder_point")),
+                "compatible_assets": _field(p, "compatible_assets") or [],
+            }
+        )
+    return out
 
 _OPEN_STATUSES = {"created", "assigned", "in_progress", "open"}
 _HIGH_PRIORITIES = {"high", "critical", "urgent", "p1", "p0"}
@@ -343,7 +376,15 @@ async def _cached_work_orders(db: Session, organization: Organization) -> list[d
 async def _cached_spares(db: Session, organization: Organization) -> list[dict[str, Any]]:
     async def produce() -> list[dict[str, Any]]:
         connector = await _cmms_for(db, organization)
+        # Optional capability: a REST CMMS without the ``read_spare_parts``
+        # endpoint must not take down the whole overview — show no section
+        # instead of an error (local mode always declares it). A test double
+        # or legacy connector without a ``capabilities`` attribute is read
+        # as-is.
+        caps = getattr(connector, "capabilities", None)
+        if caps is not None and Capability.READ_SPARE_PARTS not in caps:
+            return []
         raw = await _read_all(connector, "read_spare_parts")
-        return _rows(raw, SPARE_PART_KEYS, keep={"compatible_assets"})
+        return _spare_rows(raw)
 
     return await _cache.get((organization.id, "spare_parts"), produce)

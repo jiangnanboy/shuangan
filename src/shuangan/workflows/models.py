@@ -151,6 +151,17 @@ class Step:
         timeout_seconds: Optional per-step timeout.
         inputs: Explicit input mappings using template variables, e.g.
             ``{"asset_id": "{trigger.asset_id}"}``.
+        required_inputs: Names of ``inputs`` that must resolve to a value
+            before the action runs. One that resolves to ``None`` (its
+            placeholder does not resolve) or to a blank string fails the
+            step under ``on_error``. Use it for an input whose absence would
+            change what the action means: ``read_spare_parts`` reads an
+            empty ``asset_id`` as no filter, so an asset-scoped step without
+            it would return the whole inventory. Give such an input a bare
+            placeholder (``"{trigger.asset_id}"``): a template with text
+            around its placeholder keeps that text when the placeholder does
+            not resolve, so it counts as present. Each name must be a key of
+            ``inputs``.
 
     Example:
         ```python
@@ -176,6 +187,7 @@ class Step:
     timeout_seconds: float | None = None
     inputs: dict[str, Any] = field(default_factory=dict)
     is_write: bool | None = None
+    required_inputs: tuple[str, ...] = ()
 
 
 # ------------------------------------------------------------------
@@ -238,11 +250,19 @@ class Workflow:
 class StepResult:
     """Outcome of a single step execution.
 
+    ``success`` and ``error`` are independent. A step that failed under
+    :attr:`ErrorPolicy.SKIP` is ``skipped`` with ``success=True``, since the
+    workflow carries on, and keeps its ``error``. A step whose guard
+    returned ``False`` is ``skipped`` with no ``error``.
+
     Args:
         step_name: Name of the step that produced this result.
         output: Arbitrary output data returned by the step action.
-        success: Whether the step completed without error.
-        error: Error message if ``success`` is ``False``.
+        success: ``False`` if the step failed under a policy that counts
+            the failure (``STOP``, ``NOTIFY``, ``RETRY`` out of retries).
+        error: Why the step failed or, on a skipped step, the error that
+            caused the skip (a ``SKIP``-policy failure, or a guard that
+            raised). ``None`` if the step ran or its guard returned ``False``.
         duration_ms: Wall-clock time in milliseconds.
         skipped: Whether the step was skipped (guard or error policy).
     """
@@ -294,6 +314,11 @@ class WorkflowResult:
 # ------------------------------------------------------------------
 
 
+def _render_str(value: Any, field_name: str | None) -> str:
+    """Default renderer for :meth:`WorkflowContext.resolve`: ``str(value)``."""
+    return str(value)
+
+
 class WorkflowContext:
     """Mutable bag of data passed through a workflow execution.
 
@@ -315,12 +340,21 @@ class WorkflowContext:
     def __init__(self, trigger_event: dict[str, Any] | None = None) -> None:
         self._trigger: dict[str, Any] = trigger_event or {}
         self._steps: dict[str, Any] = {}
+        self._failed_steps: set[str] = set()
 
     # -- mutation ---------------------------------------------------
 
     def set_step_output(self, step_name: str, output: Any) -> None:
         """Record the output of a completed step."""
         self._steps[step_name] = output
+
+    def mark_step_failed(self, step_name: str) -> None:
+        """Record that *step_name* failed, so it has no output.
+
+        :meth:`resolve` then renders the step's placeholders as
+        ``[step_name failed]`` instead of leaving them verbatim.
+        """
+        self._failed_steps.add(step_name)
 
     # -- read -------------------------------------------------------
 
@@ -386,7 +420,9 @@ class WorkflowContext:
             return getattr(value, field_name)
         return _UNRESOLVED
 
-    def resolve(self, template: str) -> str:
+    def resolve(
+        self, template: str, render: Callable[[Any, str | None], str] = _render_str
+    ) -> str:
         """Interpolate ``{key}`` placeholders in *template*, returning a string.
 
         Supported patterns:
@@ -395,18 +431,39 @@ class WorkflowContext:
         * ``{step_name}`` — full output of a prior step (str-coerced).
         * ``{step_name.field}`` — nested field access (dict or object).
 
+        Each resolved value is turned into text by ``render(value, field)``,
+        where *field* is the field name the placeholder read (``"source"``
+        for ``{find_doc.source}``) or ``None`` for a whole step output or the
+        whole trigger. The default is ``str(value)``. The engine passes an
+        LLM-safe renderer for ``agent.reason`` prompts, so step outputs reach
+        the model without filesystem paths.
+
         Unresolved placeholders are left as-is so the missing
         substitution is visible in the rendered string, and a structured
         warning is logged at the call site.
+
+        A placeholder naming a step that failed (see
+        :meth:`mark_step_failed`) renders as ``[step_name failed]``
+        instead. The reader of a notification or prompt learns that the
+        data is missing because the step failed: a verbatim
+        ``{check_spare_parts}`` reads as a template typo, and a bare
+        "unavailable" after "Spare Parts:" reads as out of stock. The
+        error text itself stays on the step's ``StepResult.error``.
+        Steps whose guard returned ``False`` keep the verbatim placeholder;
+        a guard that raised marks its step failed.
         """
 
         def _replacer(match: re.Match[str]) -> str:
             expr = match.group(1)
             value = self._lookup(expr)
             if value is _UNRESOLVED:
+                step_name = expr.split(".", 1)[0]
+                if step_name in self._failed_steps:
+                    return f"[{step_name} failed]"
                 logger.warning("template_unresolved", expression=expr)
                 return match.group(0)
-            return str(value)
+            _, _, field_name = expr.partition(".")
+            return render(value, field_name or None)
 
         return _PLACEHOLDER_RE.sub(_replacer, template)
 

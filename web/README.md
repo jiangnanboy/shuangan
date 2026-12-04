@@ -24,6 +24,7 @@ web/
 - [x] P7 租户模型设置：控制台按组织配置 LLM（本地 Ollama / 线上 OpenAI 兼容统一入口，API Key 加密存储、测试连接、覆盖全局默认模型）
 - [x] P8 组织管理后台：成员/角色/邀请管理界面，连接器/模型/监控整合进「组织管理」，邀请链接支持接受（注册）与加入（已登录）
 - [x] P9 普通注册体验：组织可开启「自助注册」（注册页直接加入为普通成员）、管理员一键重置成员密码、登录页忘记密码（SMTP 邮件 + 管理员兜底）
+- [x] P10 可视化工作流编排：拖拽画布（React Flow）搭建步骤 + 连线依赖，配置失败策略/参数/触发器；后台调度器自动运行定时/条件/告警工作流，手动运行 + 运行历史
 
 ## 已实现的 API（v1）
 
@@ -46,6 +47,11 @@ Agent 网关（均需组织成员身份，`{organization_id}` 作用域）：
 | `GET …/llm/catalog` | 支持的模型提供商目录（ollama / deepseek / openai_compat） |
 | `GET/PUT …/llm` | 读取（密钥脱敏）/ 保存组织的模型设置（PUT 为 admin+） |
 | `POST …/llm/test` | 测试模型连通（admin+，与 Agent 同一 LLM 通道的真实 completion） |
+| `GET …/workflows/nodes` | 拖拽画布的节点目录（触发器 + 步骤节点，源自框架能力自省） |
+| `GET/POST …/workflows` | 工作流列表 / 新建（POST 为 admin+） |
+| `GET/PUT/DELETE …/workflows/{id}` | 详情 / 更新 / 删除（写操作 admin+） |
+| `POST …/workflows/{id}/run` | 手动运行一个工作流 |
+| `GET …/workflows/{id}/runs` | 运行历史 |
 | `GET …/ops/overview` | 看板概览：设备/工单/备件/预警统计 + 近期数据 |
 | `GET …/ops/assets` `…/assets/{id}` | 设备列表（搜索/类型）/ 详情（含未关闭工单、兼容备件） |
 | `GET …/ops/work-orders` | 工单列表（`status`/`priority`/`asset_id` 过滤） |

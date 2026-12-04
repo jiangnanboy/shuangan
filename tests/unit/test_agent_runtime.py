@@ -568,8 +568,11 @@ class TestExecuteTool:
         agent = Agent(connectors=[conn])
         await agent.start()
         result = await agent._execute_tool("check_spare_parts", {"asset_id": "P-201"})
-        assert isinstance(result, list)
-        assert len(result) >= 1
+        # Bounded result: {"parts": [...], "total": n, "truncated": bool}
+        assert isinstance(result, dict)
+        assert len(result["parts"]) >= 1
+        assert result["total"] >= 1
+        assert result["truncated"] is False
 
     @pytest.mark.asyncio
     async def test_check_spare_parts_no_connector(self) -> None:
@@ -601,7 +604,8 @@ class TestExecuteTool:
     async def test_get_maintenance_schedule_tool(self) -> None:
         agent = Agent()
         result = await agent._execute_tool("get_maintenance_schedule", {})
-        assert "info" in result
+        # No connector declares READ_MAINTENANCE_PLANS: an honest error, not a stub.
+        assert "error" in result
 
 
 class TestAvailableTools:
@@ -625,9 +629,24 @@ class TestAvailableTools:
         names = {t["function"]["name"] for t in tools}
         # Only always-on tools
         assert "diagnose_failure" in names
-        assert "get_maintenance_schedule" in names
         # Should NOT include connector-dependent tools
         assert "search_assets" not in names
+        assert "get_maintenance_schedule" not in names
+
+    def test_schedule_tool_offered_only_with_a_plans_provider(self) -> None:
+        class _PlansConnector(_FakeConnector):
+            capabilities: ClassVar[list[str]] = ["read_assets", "read_maintenance_plans"]
+
+        without = {
+            t["function"]["name"]
+            for t in Agent(connectors=[_FakeConnector()])._get_available_tools()
+        }
+        with_plans = {
+            t["function"]["name"]
+            for t in Agent(connectors=[_PlansConnector()])._get_available_tools()
+        }
+        assert "get_maintenance_schedule" not in without
+        assert "get_maintenance_schedule" in with_plans
 
     def test_with_doc_connector(self) -> None:
         conn = _FakeDocConnector()

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "shuangan-ai"
-version = "0.3.2"
+version = "0.4.0"
 description = "双安 - 面向中国工业环境的预测性维护 AI 框架 | An open-source Python framework for building AI agents specialized in industrial maintenance, optimized for Chinese environments."
 readme = "README.md"
 license = "Apache-2.0"
@@ -39,8 +39,8 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "pydantic>=2.0",
-    "structlog>=24.0",
+    "pydantic>=2.4",
+    "structlog>=25.0",
     "pyyaml>=6.0",
     "jmespath>=1.0",
 ]
@@ -147,7 +147,7 @@ shuang = "shuangan.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/jiangnanboy/shuangan"
-Documentation = "https://shuangan-ai.readthedocs.io"
+Documentation = "https://github.com/jiangnanboy/shuangan/tree/main/docs"
 Repository = "https://github.com/jiangnanboy/shuangan"
 Issues = "https://github.com/jiangnanboy/shuangan/issues"
 Changelog = "https://github.com/jiangnanboy/shuangan/blob/main/CHANGELOG.md"

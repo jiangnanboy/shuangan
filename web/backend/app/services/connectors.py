@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import ConnectorConfig
 from app.services.crypto import decrypt_settings
+from shuangan.agent.tool_errors import public_error_text
 
 logger = structlog.get_logger(__name__)
 
@@ -165,7 +166,9 @@ async def test_connector(connector_type: str, settings: dict[str, Any]) -> dict[
     except asyncio.TimeoutError:
         return {"ok": False, "message": "连接超时（超过设定的测试时限）。"}
     except Exception as exc:  # ConnectorError, AuthError, network…
-        return {"ok": False, "message": f"连接失败：{type(exc).__name__}: {str(exc)[:400]}"}
+        # public_error_text keeps a library exception's URL/token out of the
+        # API response.
+        return {"ok": False, "message": f"连接失败：{public_error_text(exc)}"}
     finally:
         if hasattr(connector, "disconnect"):
             try:

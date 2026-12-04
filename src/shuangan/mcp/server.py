@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 from contextlib import asynccontextmanager
+from importlib.metadata import PackageNotFoundError, version as _pkg_version
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -28,6 +29,14 @@ if TYPE_CHECKING:
     from shuangan.connectors.capabilities import Capability
 
 logger = structlog.get_logger(__name__)
+
+
+def _installed_version() -> str:
+    """Return the installed shuangan-ai version (or an unknown fallback)."""
+    try:
+        return _pkg_version("shuangan-ai")
+    except PackageNotFoundError:
+        return "0.0.0+unknown"
 
 
 def _require_fastmcp() -> Any:
@@ -109,6 +118,11 @@ def _build_http_kwargs(config: shuanganConfig) -> dict[str, Any]:
     allowed_origins = getattr(
         mcp_cfg, "allowed_origins", ["http://localhost", "https://localhost"]
     )
+    allowed_hosts = getattr(
+        mcp_cfg,
+        "allowed_hosts",
+        ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", "[::1]", "[::1]:*"],
+    )
 
     auth_settings = AuthSettings(
         issuer_url="https://shuangan.local",
@@ -117,7 +131,8 @@ def _build_http_kwargs(config: shuanganConfig) -> dict[str, Any]:
     )
 
     transport_security = TransportSecuritySettings(
-        allowed_origins=allowed_origins,
+        allowed_hosts=list(allowed_hosts),
+        allowed_origins=list(allowed_origins),
     )
 
     return {
@@ -159,13 +174,20 @@ def _collect_capabilities(config: shuanganConfig) -> frozenset[Capability]:
 
 
 def _register_tools(server: Any, config: shuanganConfig) -> None:
-    """Auto-register domain tools based on connector capabilities."""
+    """Auto-register domain tools based on connector capabilities.
+
+    Every tool is wrapped by :func:`shuangan.mcp.errors.guard_tool`, so a
+    failed call shows the MCP client only ``public_error_text`` (a shuangan
+    error's scrubbed message, or the type of any other exception) instead of
+    a library exception's message, which can carry a URL, a host or a token.
+    """
+    from shuangan.mcp.errors import MCP_WRITE_TOOLS, guard_tool
     from shuangan.mcp.tools import get_tools_for_capabilities
 
     capabilities = _collect_capabilities(config)
     tools = get_tools_for_capabilities(capabilities)
     for tool_fn in tools:
-        server.add_tool(tool_fn)
+        server.add_tool(guard_tool(tool_fn, write=tool_fn.__name__ in MCP_WRITE_TOOLS))
     logger.info(
         "mcp_tools_registered",
         tool_count=len(tools),
@@ -177,7 +199,7 @@ def _register_tools(server: Any, config: shuanganConfig) -> None:
         from shuangan.mcp.tools_vendor import VENDOR_TOOLS
 
         for tool_fn in VENDOR_TOOLS:
-            server.add_tool(tool_fn)
+            server.add_tool(guard_tool(tool_fn, write=tool_fn.__name__ in MCP_WRITE_TOOLS))
         logger.info(
             "mcp_vendor_tools_registered",
             tool_count=len(VENDOR_TOOLS),
@@ -236,7 +258,7 @@ async def health_app(scope: dict[str, Any], receive: Any, send: Any) -> None:
                 {
                     "connectors": list(runtime.connectors.keys()),
                     "sandbox_mode": runtime.sandbox_mode,
-                    "version": "0.3.0",
+                    "version": _installed_version(),
                 }
             )
 

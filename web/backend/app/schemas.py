@@ -320,6 +320,14 @@ class LLMProviderCatalogItemOut(BaseModel):
     model_hint: str
 
 
+class LLMKnownEndpointOut(BaseModel):
+    """官方端点快捷填充选项（模型页 Base URL 一键填充）。"""
+
+    label: str
+    url: str
+    model: str
+
+
 class LLMConfigUpdate(BaseModel):
     """Upsert payload for an org's model settings.
 
@@ -363,3 +371,87 @@ class LLMStatusOut(BaseModel):
 class LLMTestResult(BaseModel):
     ok: bool
     message: str
+
+
+# --- visual workflows (P9) ---------------------------------------------------
+
+
+class WorkflowStepIn(BaseModel):
+    """One step of a visual workflow (mirrors framework ``Step``, minus guard)."""
+
+    name: str = Field(min_length=1, max_length=120)
+    action: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=500)
+    prompt: str = Field(default="", max_length=20000)
+    template: str = Field(default="", max_length=20000)
+    depends_on: list[str] = Field(default_factory=list)
+    on_error: str = Field(default="stop")  # retry | skip | stop | notify
+    retries: int = Field(default=0, ge=0, le=10)
+    timeout_seconds: float | None = Field(default=None, gt=0)
+    inputs: dict[str, Any] = Field(default_factory=dict)
+    is_write: bool | None = None
+    required_inputs: list[str] = Field(default_factory=list)
+
+
+class WorkflowTriggerIn(BaseModel):
+    type: str = Field(default="manual")  # alarm | schedule | manual | condition
+    filter: dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkflowDefinitionIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=500)
+    trigger: WorkflowTriggerIn = Field(default_factory=WorkflowTriggerIn)
+    steps: list[WorkflowStepIn] = Field(default_factory=list, max_length=50)
+    enabled: bool = True
+
+
+class WorkflowDefinitionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    organization_id: str
+    name: str
+    description: str
+    trigger_type: str
+    trigger_filter: dict[str, Any] = Field(default_factory=dict)
+    steps: list[WorkflowStepIn]
+    enabled: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class WorkflowNodeOut(BaseModel):
+    kind: str  # connector | service | llm | notify
+    category: str
+    action: str
+    label: str
+    description: str
+    is_write: bool
+
+
+class WorkflowTriggerNodeOut(BaseModel):
+    value: str
+    label: str
+    description: str
+
+
+class WorkflowNodeCatalogOut(BaseModel):
+    triggers: list[WorkflowTriggerNodeOut]
+    nodes: list[WorkflowNodeOut]
+
+
+class WorkflowRunRequest(BaseModel):
+    trigger_event: dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkflowRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    workflow_id: str
+    trigger_event: dict[str, Any] = Field(default_factory=dict)
+    status: str
+    result: dict[str, Any] = Field(default_factory=dict)
+    error: str = Field(default="")
+    created_at: datetime

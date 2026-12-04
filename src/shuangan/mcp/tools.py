@@ -27,6 +27,20 @@ from shuangan.exceptions import (
     SandboxViolationError,
 )
 
+# FastMCP injects the request context into the parameter annotated with its
+# ``Context`` class and leaves it out of the tool's input schema. Annotated as
+# anything else — including a parametrized ``Context[...]`` — ``ctx`` becomes
+# a required tool argument and no MCP client can call the tool. FastMCP reads
+# the hints at runtime, so the runtime name must be the bare SDK class; for
+# the type checker ``ctx`` stays opaque (it is only handed to ``_runtime``).
+if TYPE_CHECKING:
+    Context = Any
+else:
+    try:
+        from mcp.server.fastmcp import Context
+    except ImportError:  # pragma: no cover - the MCP SDK is required to register tools
+        Context = Any
+
 logger = structlog.get_logger(__name__)
 
 
@@ -45,12 +59,24 @@ def _runtime(ctx: Any) -> Any:
     return runtime
 
 
+async def _find_asset(cmms: Any, asset_id: str) -> Any:
+    """Look up one asset on ``cmms``, or ``None`` when it does not exist.
+
+    ``READ_ASSETS`` guarantees only ``read_assets()``; ``get_asset`` is an
+    optional fast path a connector may leave out, so fall back to scanning
+    the full list.
+    """
+    if hasattr(cmms, "get_asset"):
+        return await cmms.get_asset(asset_id)
+    return next((a for a in await cmms.read_assets() if a.id == asset_id), None)
+
+
 # ---------------------------------------------------------------------------
 # Read tools — CMMS
 # ---------------------------------------------------------------------------
 
 
-async def shuangan_list_assets(ctx: Any) -> list[dict[str, Any]]:
+async def shuangan_list_assets(ctx: Context) -> list[dict[str, Any]]:
     """List all assets from the configured CMMS.
 
     Returns a list of asset dictionaries with id, name, type,
@@ -73,10 +99,12 @@ async def shuangan_list_assets(ctx: Any) -> list[dict[str, Any]]:
             for a in assets
         ]
     except ConnectorError as exc:
-        return [{"error": str(exc)}]
+        from shuangan.mcp.errors import returned_error
+
+        return [{"error": returned_error(exc, tool="shuangan_list_assets")}]
 
 
-async def shuangan_get_asset(ctx: Any, asset_id: str) -> dict[str, Any]:
+async def shuangan_get_asset(ctx: Context, asset_id: str) -> dict[str, Any]:
     """Get a single asset by ID.
 
     Args:
@@ -84,7 +112,7 @@ async def shuangan_get_asset(ctx: Any, asset_id: str) -> dict[str, Any]:
     """
     runtime = _runtime(ctx)
     cmms = runtime.get_primary_cmms()
-    asset = await cmms.get_asset(asset_id)
+    asset = await _find_asset(cmms, asset_id)
     if asset is None:
         return {"error": f"Asset {asset_id!r} not found"}
     return {
@@ -103,7 +131,7 @@ async def shuangan_get_asset(ctx: Any, asset_id: str) -> dict[str, Any]:
 
 
 async def shuangan_list_work_orders(
-    ctx: Any,
+    ctx: Context,
     asset_id: str = "",
     status: str = "",
 ) -> list[dict[str, Any]]:
@@ -111,7 +139,10 @@ async def shuangan_list_work_orders(
 
     Args:
         asset_id: Filter by asset identifier.
-        status: Filter by work order status.
+        status: Filter by work order status (created | assigned | in_progress |
+            completed | closed | cancelled); any other value is passed to the
+            CMMS as one of its own status codes. A CMMS that has no such status
+            refuses the filter with an error that says so.
     """
     runtime = _runtime(ctx)
     cmms = runtime.get_primary_cmms()
@@ -135,7 +166,7 @@ async def shuangan_list_work_orders(
     ]
 
 
-async def shuangan_get_work_order(ctx: Any, work_order_id: str) -> dict[str, Any]:
+async def shuangan_get_work_order(ctx: Context, work_order_id: str) -> dict[str, Any]:
     """Get a single work order by ID.
 
     Args:
@@ -165,7 +196,7 @@ async def shuangan_get_work_order(ctx: Any, work_order_id: str) -> dict[str, Any
 
 
 async def shuangan_create_work_order(
-    ctx: Any,
+    ctx: Context,
     asset_id: str,
     description: str,
     priority: str = "medium",
@@ -188,19 +219,35 @@ async def shuangan_create_work_order(
     cmms = runtime.get_primary_cmms()
 
     # Sandbox read-validation: verify asset exists before synthesizing
-    asset = await cmms.get_asset(asset_id)
+    asset = await _find_asset(cmms, asset_id)
     if asset is None:
         raise AssetNotFoundError(
             f"Asset {asset_id!r} not found — cannot create work order for non-existent asset"
         )
 
+    # A bad value is the caller's to fix: say which values are valid (the
+    # bare ValueError would reach the client only by its type).
+    from shuangan.exceptions import DomainValidationError
+
+    try:
+        wo_type = WorkOrderType(work_order_type)
+    except ValueError:
+        valid = ", ".join(t.value for t in WorkOrderType)
+        raise DomainValidationError(f"Invalid work_order_type. Valid values: {valid}") from None
+    try:
+        wo_priority = Priority(priority)
+    except ValueError:
+        valid = ", ".join(p.value for p in Priority)
+        raise DomainValidationError(f"Invalid priority. Valid values: {valid}") from None
+
     # Deterministic content-based id (shared with the agent runtime tool and
     # WorkOrderFactory). A fixed "NEW" placeholder collided under the local-mode
-    # idempotency guard — every create returned the first record.
+    # idempotency guard — every create returned the first record. REST backends
+    # assign their own id server-side, so a meaningful client id is harmless there.
     wo = WorkOrder(
         id=auto_work_order_id(asset_id, work_order_type, priority, description),
-        type=WorkOrderType(work_order_type),
-        priority=Priority(priority),
+        type=wo_type,
+        priority=wo_priority,
         asset_id=asset_id,
         description=description,
         failure_mode=failure_mode or None,
@@ -234,7 +281,7 @@ async def shuangan_create_work_order(
 
 
 async def shuangan_update_work_order(
-    ctx: Any,
+    ctx: Context,
     work_order_id: str,
     status: str = "",
     assigned_to: str = "",
@@ -290,7 +337,7 @@ async def shuangan_update_work_order(
 
 
 async def shuangan_close_work_order(
-    ctx: Any,
+    ctx: Context,
     work_order_id: str,
 ) -> dict[str, Any]:
     """Close a work order (terminal state — marks maintenance complete).
@@ -325,7 +372,7 @@ async def shuangan_close_work_order(
 
 
 async def shuangan_cancel_work_order(
-    ctx: Any,
+    ctx: Context,
     work_order_id: str,
     reason: str = "",
 ) -> dict[str, Any]:
@@ -367,7 +414,7 @@ async def shuangan_cancel_work_order(
 
 
 async def shuangan_get_maintenance_history(
-    ctx: Any,
+    ctx: Context,
     asset_id: str,
 ) -> list[dict[str, Any]]:
     """Get the maintenance history for an asset — past work orders and interventions.
@@ -377,6 +424,12 @@ async def shuangan_get_maintenance_history(
     """
     runtime = _runtime(ctx)
     cmms = runtime.get_primary_cmms()
+    if asset_id is None or not str(asset_id).strip():
+        # The read_work_orders fallback reads "" as "no filter", so it would
+        # return every work order as this asset's history.
+        return [{"error": "read_maintenance_history requires an asset_id"}]
+    # As text: read_work_orders reads a falsy numeric ID such as 0 as no filter.
+    asset_id = str(asset_id)
     try:
         if hasattr(cmms, "read_maintenance_history"):
             history = await cmms.read_maintenance_history(asset_id=asset_id)
@@ -410,7 +463,9 @@ async def shuangan_get_maintenance_history(
             for wo in work_orders
         ]
     except ConnectorError as exc:
-        return [{"error": str(exc)}]
+        from shuangan.mcp.errors import returned_error
+
+        return [{"error": returned_error(exc, tool="shuangan_get_maintenance_history")}]
 
 
 # ---------------------------------------------------------------------------
@@ -419,33 +474,46 @@ async def shuangan_get_maintenance_history(
 
 
 async def shuangan_list_spare_parts(
-    ctx: Any,
+    ctx: Context,
     asset_id: str = "",
-) -> list[dict[str, Any]]:
-    """List spare parts, optionally filtered by compatible asset.
+    sku: str = "",
+) -> dict[str, Any]:
+    """List spare parts, optionally filtered by compatible asset or by SKU.
+
+    Returns ``{"parts": [...], "total": n, "truncated": bool}``. ``parts``
+    holds at most 50 parts; ``total`` counts every part that matched. A
+    longer result is flagged ``truncated`` and carries a ``note``: the list is
+    incomplete, so narrow it by SKU.
 
     Args:
-        asset_id: Filter by compatible asset.
+        asset_id: Filter by compatible asset. A CMMS that cannot filter by asset refuses the call.
+        sku: Look up one part by its SKU (part number).
     """
+    from shuangan.agent.spare_parts import bounded_spare_parts
+
     runtime = _runtime(ctx)
     cmms = runtime.get_primary_cmms()
     kwargs: dict[str, Any] = {}
     if asset_id:
         kwargs["asset_id"] = asset_id
+    if sku:
+        kwargs["sku"] = sku
     parts = await cmms.read_spare_parts(**kwargs)
-    return [
-        {
+    # The annotation stays dict[str, Any]: a TypedDict with an optional
+    # "note" makes FastMCP send a null note and fail its own output check.
+    return bounded_spare_parts(
+        parts,
+        lambda p: {
             "sku": p.sku,
             "name": p.name,
             "stock_quantity": p.stock_quantity,
             "reorder_point": p.reorder_point,
             "unit_cost": p.unit_cost,
-        }
-        for p in parts
-    ]
+        },
+    )
 
 
-async def shuangan_get_maintenance_plan(ctx: Any) -> list[dict[str, Any]]:
+async def shuangan_get_maintenance_plan(ctx: Context) -> list[dict[str, Any]]:
     """List all preventive maintenance plans."""
     runtime = _runtime(ctx)
     cmms = runtime.get_primary_cmms()
@@ -468,7 +536,7 @@ async def shuangan_get_maintenance_plan(ctx: Any) -> list[dict[str, Any]]:
 
 
 async def shuangan_search_manuals(
-    ctx: Any,
+    ctx: Context,
     query: str,
     top_k: int = 5,
     asset_id: str = "",
@@ -497,7 +565,9 @@ async def shuangan_search_manuals(
     # Sanitise source at the MCP boundary — the result flows back to
     # an MCP client (Claude Desktop, Cursor, third-party MCP consumer)
     # which has no signal that the raw source could be an absolute
-    # filesystem path.
+    # filesystem path.  This mirrors the agent-path sanitisation in
+    # ``Agent._gather_context`` and ``Agent._execute_tool`` so the two
+    # consumer paths leak no host filesystem detail.
     return [
         {
             "source": safe_source(getattr(r, "source", "")),
@@ -518,7 +588,7 @@ async def shuangan_search_manuals(
 
 
 async def shuangan_get_sensor_reading(
-    ctx: Any,
+    ctx: Context,
     asset_id: str,
 ) -> dict[str, Any]:
     """Get the latest sensor reading for an asset.
@@ -535,7 +605,7 @@ async def shuangan_get_sensor_reading(
 
 
 async def shuangan_get_alarms(
-    ctx: Any,
+    ctx: Context,
     asset_id: str = "",
 ) -> list[dict[str, Any]]:
     """Get active alarms, optionally filtered by asset.
@@ -572,12 +642,73 @@ async def shuangan_get_alarms(
 
 
 # ---------------------------------------------------------------------------
+# Read tools — failure-mode catalog matching
+# ---------------------------------------------------------------------------
+
+
+async def shuangan_diagnose_failure(
+    ctx: Context,
+    asset_id: str,
+    symptoms: list[str],
+) -> dict[str, Any]:
+    """Match observed symptoms against the configured failure-mode catalog for an asset.
+
+    This is catalog matching, not signal analysis: it lists up to five of the
+    asset's catalog failure modes whose typical indicators share terms with
+    the symptoms, most matched indicators first, with recommended actions.
+    ``indicator_match_ratio`` is the share of a mode's indicators that
+    matched; it is not a probability, likelihood or calibrated confidence.
+    ``match_count`` is the number of matches before the cut. ``catalog``
+    names the failure-mode providers and any that failed; ``partial`` is true
+    when a failed provider's modes are missing. With nothing ranked, ``note``
+    says why (unknown asset, no catalog configured, nothing matched); an
+    ``error`` means the catalog, or an asset lookup the CMMS could not
+    answer, was unavailable. A primary CMMS that failed to start, or no CMMS
+    at all, raises instead.
+
+    Args:
+        asset_id: The asset experiencing issues.
+        symptoms: Observed symptoms (e.g. "high vibration", "noise").
+    """
+    from shuangan.agent.diagnosis import diagnose_symptoms, harvest_failure_modes
+
+    runtime = _runtime(ctx)
+    cmms = runtime.get_primary_cmms()
+    try:
+        asset = await _find_asset(cmms, asset_id)
+    except ConnectorError as exc:
+        # The CMMS could not answer: not an unknown asset, and its message
+        # (a host, a path, a backend value) stays in the log.
+        logger.warning(
+            "diagnose_failure_asset_lookup_failed",
+            asset_id=asset_id,
+            operation="diagnose_failure",
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        return {
+            "asset_id": asset_id,
+            "error": (
+                f"Asset lookup on the CMMS failed ({type(exc).__name__}); diagnosis could not run."
+            ),
+        }
+    # Same contract as the agent's diagnose_failure tool: an unknown asset is
+    # answered without a harvest, and the shared module builds the result.
+    harvest = (
+        await harvest_failure_modes(runtime.find_by_capability(Capability.READ_FAILURE_MODES))
+        if asset is not None
+        else None
+    )
+    return diagnose_symptoms(asset_id, asset, harvest, symptoms)
+
+
+# ---------------------------------------------------------------------------
 # Communication tools
 # ---------------------------------------------------------------------------
 
 
 async def shuangan_send_message(
-    ctx: Any,
+    ctx: Context,
     channel: str,
     text: str,
 ) -> dict[str, Any]:
@@ -606,7 +737,9 @@ async def shuangan_send_message(
             "metadata": {"sandbox": True},
         }
     except ConnectorError as exc:
-        return {"error": str(exc)}
+        from shuangan.mcp.errors import returned_error
+
+        return {"error": returned_error(exc, tool="shuangan_send_message")}
 
 
 # ---------------------------------------------------------------------------
@@ -614,7 +747,10 @@ async def shuangan_send_message(
 # ---------------------------------------------------------------------------
 
 CAPABILITY_TO_TOOL: dict[Capability, list[Callable[..., Any]]] = {
-    Capability.READ_ASSETS: [shuangan_list_assets, shuangan_get_asset],
+    # Diagnosis rides on READ_ASSETS, the capability it cannot work without
+    # (it resolves the asset first); a missing failure-mode catalog is an
+    # answer — the tool's "no catalog" note — not a reason to hide the tool.
+    Capability.READ_ASSETS: [shuangan_list_assets, shuangan_get_asset, shuangan_diagnose_failure],
     Capability.READ_WORK_ORDERS: [shuangan_list_work_orders],
     Capability.GET_WORK_ORDER: [shuangan_get_work_order],
     Capability.CREATE_WORK_ORDER: [shuangan_create_work_order],
@@ -628,9 +764,27 @@ CAPABILITY_TO_TOOL: dict[Capability, list[Callable[..., Any]]] = {
     Capability.GET_LATEST_READING: [shuangan_get_sensor_reading, shuangan_get_alarms],
     Capability.SEND_MESSAGE: [shuangan_send_message],
     # ---- Capabilities declared but intentionally unmapped --------------
+    # The Capability enum is the shared vocabulary between connector
+    # implementations and MCP tool registration.  A few capabilities
+    # exist on the connector side without a paired MCP tool yet; map
+    # them to an empty list to make the gap visible to a reader (rather
+    # than silently absent) and to nudge contributors towards adding
+    # the missing tools rather than re-declaring the capability.
+    #
+    # * Calendar (READ_CALENDAR_EVENTS / CREATE_CALENDAR_EVENT /
+    #   DELETE_CALENDAR_EVENT) — CalendarConnector is implemented and
+    #   has docs/connectors/calendar.md narrative coverage, but the
+    #   ``shuangan_*_calendar_*`` MCP tools are not yet written.  A
+    #   deployment that wires CalendarConnector through MCP will see
+    #   zero calendar tools surface; pair the tools with the connector
+    #   before relying on the capability via MCP.
     Capability.READ_CALENDAR_EVENTS: [],
     Capability.CREATE_CALENDAR_EVENT: [],
     Capability.DELETE_CALENDAR_EVENT: [],
+    # * Failure modes (READ_FAILURE_MODES) — the capability feeds the
+    #   catalog harvest behind ``shuangan_diagnose_failure`` (registered
+    #   under READ_ASSETS above) and the agent's ``diagnose_failure``; no
+    #   standalone MCP tool exposes the raw catalog yet.
     Capability.READ_FAILURE_MODES: [],
 }
 

@@ -1,6 +1,6 @@
 [project]
 name = "shuangan-console-server"
-version = "0.1.0"
+version = "0.4.0"
 description = "ShuangAn Console backend — multi-tenant web console & Agent gateway built on shuangan-ai"
 requires-python = ">=3.11"
 dependencies = [
@@ -11,7 +11,7 @@ dependencies = [
     "pyjwt>=2.8",
     "python-multipart>=0.0.9",
     "cryptography>=42.0",
-    "shuangan-ai>=0.3.2",
+    "shuangan-ai>=0.4.0",
 ]
 
 [project.optional-dependencies]

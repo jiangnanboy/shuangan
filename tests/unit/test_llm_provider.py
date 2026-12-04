@@ -43,13 +43,61 @@ class TestLLMProviderInit:
             api_key="sk-test-123",
             api_base="https://api.deepseek.com",
         )
+        # 显式给了 api_base：不自动解析，按用户配置原样保留。
         assert provider.model == "deepseek/deepseek-chat"
         assert provider.api_key == "sk-test-123"
         assert provider.api_base == "https://api.deepseek.com"
 
     def test_blank_api_key_and_base_url_normalized_to_none(self) -> None:
-        provider = LLMProvider(model="deepseek:deepseek-chat", api_key="  ", api_base="")
+        # 非国产提供商：空白密钥/端点仍归一化为 None（不触发国产自动解析）。
+        provider = LLMProvider(model="ollama:llama3", api_key="  ", api_base="")
         assert provider.api_key is None
+        assert provider.api_base is None
+
+
+class TestDomesticLLMResolution:
+    """国产友好别名开箱即用 —— ShuangAn 自有集成。"""
+
+    def test_qwen_auto_resolves_to_dashscope(self) -> None:
+        provider = LLMProvider(model="qwen:qwen-plus")
+        assert provider.model == "openai/qwen-plus"
+        assert provider.api_base == "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
+    def test_deepseek_auto_resolves(self) -> None:
+        provider = LLMProvider(model="deepseek:deepseek-chat")
+        assert provider.model == "openai/deepseek-chat"
+        assert provider.api_base == "https://api.deepseek.com/v1"
+
+    def test_chinese_alias_works(self) -> None:
+        provider = LLMProvider(model="通义千问:qwen-max")
+        assert provider.model == "openai/qwen-max"
+        assert provider.api_base == "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
+    def test_provider_only_uses_default_model(self) -> None:
+        provider = LLMProvider(model="qwen")
+        assert provider.model == "openai/qwen-plus"
+
+    def test_api_key_read_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-dashscope-123")
+        provider = LLMProvider(model="qwen:qwen-plus")
+        assert provider.api_key == "sk-dashscope-123"
+
+    def test_explicit_api_key_wins_over_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-from-env")
+        provider = LLMProvider(model="deepseek:deepseek-chat", api_key="sk-explicit")
+        assert provider.api_key == "sk-explicit"
+
+    def test_explicit_api_base_disables_auto_resolve(self) -> None:
+        provider = LLMProvider(
+            model="qwen:qwen-plus",
+            api_base="https://my-gateway.example.com/v1",
+        )
+        assert provider.model == "qwen/qwen-plus"
+        assert provider.api_base == "https://my-gateway.example.com/v1"
+
+    def test_non_domestic_provider_unchanged(self) -> None:
+        provider = LLMProvider(model="anthropic:claude-sonnet-4")
+        assert provider.model == "anthropic/claude-sonnet-4"
         assert provider.api_base is None
 
 

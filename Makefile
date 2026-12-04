@@ -39,10 +39,9 @@ ifndef VERSION
 endif
 	@echo "Bumping version to $(VERSION)..."
 	sed -i 's/^version = ".*"/version = "$(VERSION)"/' pyproject.toml
-	sed -i 's/__version__ = ".*"/__version__ = "$(VERSION)"/' src/shuangan/__init__.py
 	sed -i 's/^\(## \[Unreleased\]\)/\1\n\n## [$(VERSION)] - $(shell date +%Y-%m-%d)/' CHANGELOG.md
-	git add pyproject.toml src/shuangan/__init__.py CHANGELOG.md
+	git add pyproject.toml CHANGELOG.md
 	git commit -m "Release v$(VERSION)"
 	git tag v$(VERSION)
 	git push origin main --tags
-	@echo "Done! GitHub Actions will build, publish to PyPI, and create the GitHub Release."
+	@echo "Done! Tag v$(VERSION) pushed."

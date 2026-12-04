@@ -441,7 +441,7 @@ class TestErrorPolicies:
         call_count = 0
 
         class _FlakeThenOk:
-            capabilities: ClassVar[list[str]] = ["flaky_then_ok"]
+            capabilities: ClassVar[list[str]] = ["read_spare_parts"]
 
             async def connect(self) -> None:
                 pass
@@ -452,7 +452,7 @@ class TestErrorPolicies:
             async def health_check(self) -> bool:
                 return True
 
-            async def flaky_then_ok(self, **kwargs: Any) -> str:
+            async def read_spare_parts(self, **kwargs: Any) -> str:
                 nonlocal call_count
                 call_count += 1
                 if call_count < 3:
@@ -467,7 +467,7 @@ class TestErrorPolicies:
             steps=[
                 Step(
                     "flaky",
-                    action="svc.flaky_then_ok",
+                    action="svc.read_spare_parts",
                     on_error=ErrorPolicy.RETRY,
                     retries=3,
                 ),

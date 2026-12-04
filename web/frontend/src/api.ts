@@ -437,6 +437,11 @@ export interface LlmProviderMeta {
   model_hint: string;
 }
 
+export interface LlmKnownEndpoint {
+  label: string;
+  url: string;
+  model: string;
+}
 export interface LlmConfig {
   organization_id: string;
   provider: string;
@@ -467,6 +472,10 @@ export interface LlmConfigInput {
 
 export function llmCatalog(token: string, orgId: string): Promise<LlmProviderMeta[]> {
   return request<LlmProviderMeta[]>(`/api/v1/organizations/${orgId}/llm/catalog`, { token });
+}
+
+export function llmKnownEndpoints(token: string, orgId: string): Promise<LlmKnownEndpoint[]> {
+  return request<LlmKnownEndpoint[]>(`/api/v1/organizations/${orgId}/llm/known-endpoints`, { token });
 }
 
 export function llmStatus(token: string, orgId: string): Promise<LlmStatus> {
@@ -686,4 +695,157 @@ export function auditSessions(token: string, orgId: string): Promise<AuditRow[]>
 
 export function orgCost(token: string, orgId: string): Promise<CostReport> {
   return request<CostReport>(`/api/v1/organizations/${orgId}/monitor/cost`, { token });
+}
+
+// --- visual workflows (P9) ---------------------------------------------------------
+
+export interface WorkflowTrigger {
+  type: "manual" | "alarm" | "schedule" | "condition";
+  filter: Record<string, unknown>;
+}
+
+export interface WorkflowStep {
+  name: string;
+  action: string;
+  description: string;
+  prompt: string;
+  template: string;
+  depends_on: string[];
+  on_error: "retry" | "skip" | "stop" | "notify";
+  retries: number;
+  timeout_seconds: number | null;
+  inputs: Record<string, unknown>;
+  is_write: boolean | null;
+  required_inputs: string[];
+}
+
+export interface WorkflowDefinition {
+  id: string;
+  organization_id: string;
+  name: string;
+  description: string;
+  trigger_type: WorkflowTrigger["type"];
+  trigger_filter: Record<string, unknown>;
+  steps: WorkflowStep[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowNode {
+  kind: "connector" | "service" | "llm" | "notify";
+  category: string;
+  action: string;
+  label: string;
+  description: string;
+  is_write: boolean;
+}
+
+export interface WorkflowTriggerNode {
+  value: WorkflowTrigger["type"];
+  label: string;
+  description: string;
+}
+
+export interface WorkflowNodeCatalog {
+  triggers: WorkflowTriggerNode[];
+  nodes: WorkflowNode[];
+}
+
+export interface WorkflowRunResult {
+  id: string;
+  workflow_id: string;
+  trigger_event: Record<string, unknown>;
+  status: "running" | "success" | "failed";
+  result: {
+    workflow_name: string;
+    success: boolean;
+    duration_ms: number;
+    steps: {
+      name: string;
+      success: boolean;
+      skipped: boolean;
+      error: string | null;
+      duration_ms: number;
+      output: unknown;
+    }[];
+  };
+  error: string;
+  created_at: string;
+}
+
+export interface WorkflowInput {
+  name: string;
+  description: string;
+  trigger: WorkflowTrigger;
+  steps: WorkflowStep[];
+  enabled: boolean;
+}
+
+export function workflowNodes(token: string, orgId: string): Promise<WorkflowNodeCatalog> {
+  return request<WorkflowNodeCatalog>(`/api/v1/organizations/${orgId}/workflows/nodes`, { token });
+}
+
+export function listWorkflows(token: string, orgId: string): Promise<WorkflowDefinition[]> {
+  return request<WorkflowDefinition[]>(`/api/v1/organizations/${orgId}/workflows`, { token });
+}
+
+export function createWorkflow(
+  token: string,
+  orgId: string,
+  input: WorkflowInput,
+): Promise<WorkflowDefinition> {
+  return request<WorkflowDefinition>(`/api/v1/organizations/${orgId}/workflows`, {
+    method: "POST",
+    token,
+    body: input,
+  });
+}
+
+export function updateWorkflow(
+  token: string,
+  orgId: string,
+  workflowId: string,
+  input: WorkflowInput,
+): Promise<WorkflowDefinition> {
+  return request<WorkflowDefinition>(`/api/v1/organizations/${orgId}/workflows/${workflowId}`, {
+    method: "PUT",
+    token,
+    body: input,
+  });
+}
+
+export function deleteWorkflow(
+  token: string,
+  orgId: string,
+  workflowId: string,
+): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>(`/api/v1/organizations/${orgId}/workflows/${workflowId}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export function runWorkflow(
+  token: string,
+  orgId: string,
+  workflowId: string,
+  triggerEvent: Record<string, unknown>,
+): Promise<WorkflowRunResult> {
+  return request<WorkflowRunResult>(`/api/v1/organizations/${orgId}/workflows/${workflowId}/run`, {
+    method: "POST",
+    token,
+    body: { trigger_event: triggerEvent },
+  });
+}
+
+export function listWorkflowRuns(
+  token: string,
+  orgId: string,
+  workflowId: string,
+): Promise<WorkflowRunResult[]> {
+  return request<WorkflowRunResult[]>(
+    `/api/v1/organizations/${orgId}/workflows/${workflowId}/runs`,
+    { token },
+  );
 }

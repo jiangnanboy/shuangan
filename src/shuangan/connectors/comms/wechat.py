@@ -13,7 +13,7 @@ import structlog
 
 from shuangan.connectors.comms.base_enterprise import BaseEnterpriseMessagingConnector
 from shuangan.connectors.comms.types import MessageHandler
-from shuangan.exceptions import ConnectorError
+from shuangan.exceptions import ConnectorAuthError, ConnectorError
 
 logger = structlog.get_logger(__name__)
 
@@ -111,8 +111,10 @@ class WeChatConnector(BaseEnterpriseMessagingConnector):
 
             logger.debug("access_token_obtained", connector="WeChatConnector")
         except Exception as exc:
-            logger.error("token_failed", error=str(exc), connector="WeChatConnector")
-            raise ConnectorError(f"Failed to get access token: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the request
+            # URL with the corpsecret in its query string.
+            logger.error("token_failed", error_type=type(exc).__name__, connector="WeChatConnector")
+            raise ConnectorAuthError("WeChat rejected the app credentials") from exc
 
     async def send_message(
         self,
@@ -163,8 +165,10 @@ class WeChatConnector(BaseEnterpriseMessagingConnector):
                 msgtype="webhook",
             )
         except Exception as exc:
-            logger.error("send_failed", error=str(exc), connector="WeChatConnector")
-            raise ConnectorError(f"Failed to send message: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the webhook
+            # URL, whose query holds the robot key.
+            logger.error("send_failed", error_type=type(exc).__name__, connector="WeChatConnector")
+            raise ConnectorError("WeChat webhook send failed") from exc
 
     async def _send_application_message(self, chat_id: str, text: str, msgtype: str) -> None:
         """通过企业应用发送消息"""
@@ -196,8 +200,10 @@ class WeChatConnector(BaseEnterpriseMessagingConnector):
                 msgtype="application",
             )
         except Exception as exc:
-            logger.error("send_failed", error=str(exc), connector="WeChatConnector")
-            raise ConnectorError(f"Failed to send message: {exc}") from exc
+            # Do NOT echo str(exc): an httpx error's text can carry the request
+            # URL, whose query holds the access_token.
+            logger.error("send_failed", error_type=type(exc).__name__, connector="WeChatConnector")
+            raise ConnectorError("WeChat application message send failed") from exc
 
     async def listen(
         self,

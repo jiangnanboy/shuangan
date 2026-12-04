@@ -245,6 +245,58 @@ class ChatMessage(Base):
     session: Mapped[ChatSession] = relationship(back_populates="messages")
 
 
+class WorkflowDefinition(Base):
+    """A tenant-scoped visual workflow definition.
+
+    ``trigger_type`` / ``trigger_filter`` / ``steps`` mirror the framework's
+    ``Trigger`` and ``Step`` dataclasses as JSON, so the visual builder can
+    round-trip a workflow through ``app.services.workflows`` without touching
+    framework code. ``GuardCondition`` is intentionally unsupported here (its
+    ``check`` field is a Python callable that cannot be serialised safely).
+    """
+
+    __tablename__ = "console_workflow_definitions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("console_organizations.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(String(500), default="")
+    trigger_type: Mapped[str] = mapped_column(String(24), default="manual")
+    trigger_filter: Mapped[dict] = mapped_column(JSON, default=dict)
+    steps: Mapped[list] = mapped_column(JSON, default=list)  # serialized Step list
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("console_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow)
+
+    organization: Mapped[Organization] = relationship()
+
+
+class WorkflowRun(Base):
+    """One execution of a workflow definition (manual trigger, phase 1)."""
+
+    __tablename__ = "console_workflow_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    workflow_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("console_workflow_definitions.id", ondelete="CASCADE"), index=True
+    )
+    trigger_event: Mapped[dict] = mapped_column(JSON, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="running")  # running | success | failed
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("console_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    workflow: Mapped[WorkflowDefinition] = relationship()
+
+
 # Helpers ----------------------------------------------------------------
 
 

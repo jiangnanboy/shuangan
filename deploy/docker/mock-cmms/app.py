@@ -21,7 +21,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
-app = FastAPI(title="shuangan Mock CMMS", version="0.1.0")
+app = FastAPI(title="shuangan Mock CMMS", version="0.4.0")
 
 ASSETS = [
     {

@@ -1,6 +1,6 @@
 ﻿[Unit]
 Description=shuangan AI Maintenance Agent (MCP Server)
-Documentation=https://shuangan-ai.readthedocs.io
+Documentation=https://github.com/jiangnanboy/shuangan
 After=network-online.target
 Wants=network-online.target
 

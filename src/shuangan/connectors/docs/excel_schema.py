@@ -1,7 +1,7 @@
 """Pydantic models for Excel/CSV YAML schema validation.
 
 The YAML schema tells the ExcelCsvConnector how to map spreadsheet
-columns to shuangan domain entity fields, including type coercion.
+columns to ShuangAn domain entity fields, including type coercion.
 """
 
 from __future__ import annotations

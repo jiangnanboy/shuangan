@@ -3,9 +3,11 @@ import { Alert, App as AntApp, AutoComplete, Button, Card, Checkbox, Input, Sele
 import {
   ApiError,
   LlmConfigInput,
+  LlmKnownEndpoint,
   LlmProviderMeta,
   LlmStatus,
   llmCatalog,
+  llmKnownEndpoints,
   llmStatus,
   saveLlmConfig,
   testLlm,
@@ -17,14 +19,6 @@ const LLM_FIELD_HINTS: Record<string, { api?: string; base?: string }> = {
   ollama: { base: "http://localhost:11434" },
   openai_compat: { api: "sk-…", base: "https://api.deepseek.com" },
 };
-
-const KNOWN_ENDPOINTS: { label: string; url: string; model: string }[] = [
-  { label: "DeepSeek 官方", url: "https://api.deepseek.com", model: "deepseek-chat" },
-  { label: "通义千问 · DashScope", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus" },
-  { label: "OpenAI 官方", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
-];
-
-const KNOWN_MODELS = ["deepseek-chat", "deepseek-reasoner", "qwen-plus", "qwen-max", "gpt-4o-mini"];
 
 export default function LLMPanel({
   token,
@@ -38,6 +32,7 @@ export default function LLMPanel({
   const { t } = useI18n();
   const { message } = AntApp.useApp();
   const [meta, setMeta] = useState<LlmProviderMeta[]>([]);
+  const [knownEndpoints, setKnownEndpoints] = useState<LlmKnownEndpoint[]>([]);
   const [configured, setConfigured] = useState<LlmStatus["configured"]>(null);
   const [active, setActive] = useState({ provider: "", model: "", source: "none", global: "" });
   const [provider, setProvider] = useState("ollama");
@@ -65,8 +60,13 @@ export default function LLMPanel({
 
   const load = async () => {
     try {
-      const [cat, st] = await Promise.all([llmCatalog(token, orgId), llmStatus(token, orgId)]);
+      const [cat, eps, st] = await Promise.all([
+        llmCatalog(token, orgId),
+        llmKnownEndpoints(token, orgId),
+        llmStatus(token, orgId),
+      ]);
       setMeta(cat);
+      setKnownEndpoints(eps);
       applyStatus(st);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -165,7 +165,7 @@ export default function LLMPanel({
               value={model}
               disabled={!canConfigure}
               onChange={setModel}
-              options={provider === "openai_compat" ? KNOWN_MODELS.map((m) => ({ value: m })) : []}
+              options={provider === "openai_compat" ? Array.from(new Set(knownEndpoints.map((e) => e.model))).map((m) => ({ value: m })) : []}
               placeholder={metaOf(provider)?.model_hint ? `如 ${metaOf(provider)?.model_hint}` : ""}
             />
             <div style={{ fontSize: 12, color: "#8d8d8d", marginTop: 6 }}>{t("仅填模型名，勿带提供商前缀。")}</div>
@@ -187,12 +187,12 @@ export default function LLMPanel({
               value={baseUrl}
               disabled={!canConfigure}
               onChange={setBaseUrl}
-              options={KNOWN_ENDPOINTS.map((e) => ({ value: e.url, label: t(e.label) }))}
+              options={knownEndpoints.map((e) => ({ value: e.url, label: t(e.label) }))}
               placeholder={hints.base ?? "https://…"}
             />
             {provider === "openai_compat" && (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-                {KNOWN_ENDPOINTS.map((e) => (
+                {knownEndpoints.map((e) => (
                   <Button
                     key={e.url}
                     size="small"

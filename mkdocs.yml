@@ -2,7 +2,7 @@
 site_description: >
   The open-source Python framework for building AI agents specialized in
   industrial maintenance.
-site_url: https://shuangan-ai.readthedocs.io
+site_url: https://github.com/jiangnanboy/shuangan
 repo_url: https://github.com/jiangnanboy/shuangan
 repo_name: jiangnanboy/shuangan
 edit_uri: edit/main/docs/

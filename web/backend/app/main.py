@@ -25,7 +25,17 @@ async def lifespan(_: FastAPI):
     if settings.env == "prod":
         validate_prod_settings(settings)
     init_db()
-    yield
+    scheduler = None
+    if settings.env != "test" and settings.workflow_scheduler_enabled:
+        from app.services.scheduler import get_scheduler
+
+        scheduler = get_scheduler(settings.workflow_scheduler_tick_seconds)
+        scheduler.start()
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            await scheduler.stop()
 
 
 def _framework_version() -> str:
@@ -39,7 +49,7 @@ def _framework_version() -> str:
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
+    version="0.4.0",
     description="Multi-tenant web console and Agent gateway for ShuangAn.",
     lifespan=lifespan,
 )

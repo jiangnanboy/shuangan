@@ -123,7 +123,8 @@ class TestFormatSpareParts:
     """Test spare parts context formatting."""
 
     def test_empty(self) -> None:
-        assert "No spare parts" in format_spare_parts_context([])
+        # Wording distinguishes an empty result from a lookup that never ran.
+        assert "returned none" in format_spare_parts_context([])
 
     def test_in_stock(self) -> None:
         parts = [

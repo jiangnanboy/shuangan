@@ -11,6 +11,7 @@ import {
   FundOutlined,
   GlobalOutlined,
   LogoutOutlined,
+  PartitionOutlined,
   ProfileOutlined,
   RobotOutlined,
   TeamOutlined,
@@ -22,6 +23,7 @@ import AppShell from "../components/AppShell";
 import type { ShellNavGroup } from "../components/AppShell";
 import DashboardView from "./DashboardView";
 import ChatView from "./ChatView";
+import WorkflowView from "./WorkflowView";
 import OpsView from "./OpsView";
 import type { OpsTab } from "./OpsView";
 import MembersPanel from "./admin/MembersPanel";
@@ -29,7 +31,7 @@ import ConnectorsPanel from "./admin/ConnectorsPanel";
 import LLMPanel from "./admin/LLMPanel";
 import MonitorPanel from "./admin/MonitorPanel";
 
-export type RouteKey = "dashboard" | "chat" | OpsTab | "members" | "connectors" | "models" | "monitor";
+export type RouteKey = "dashboard" | "chat" | "workflows" | OpsTab | "members" | "connectors" | "models" | "monitor";
 
 interface RouteDef {
   key: RouteKey;
@@ -40,6 +42,7 @@ interface RouteDef {
 const WORKBENCH: RouteDef[] = [
   { key: "dashboard", label: "概览", icon: <DashboardOutlined /> },
   { key: "chat", label: "智能对话", icon: <CommentOutlined /> },
+  { key: "workflows", label: "工作流", icon: <PartitionOutlined /> },
 ];
 
 const OPS: RouteDef[] = [
@@ -111,6 +114,7 @@ export default function Console({ tokens, onLogout }: { tokens: Tokens; onLogout
   const renderView = () => {
     if (route === "dashboard") return <DashboardView token={tokens.access_token} orgId={orgId} onGoto={(r) => setRoute(r as RouteKey)} />;
     if (route === "chat") return <ChatView token={tokens.access_token} orgId={orgId} meUserId={meUser?.id ?? ""} meUserName={meUser?.full_name ?? ""} canWrite={canWrite} canDelete={isAdmin} />;
+    if (route === "workflows") return <WorkflowView token={tokens.access_token} orgId={orgId} canWrite={canWrite} canConfigure={isAdmin} />;
     if (route === "assets" || route === "work_orders" || route === "spare_parts" || route === "alerts") {
       return <OpsView token={tokens.access_token} orgId={orgId} tab={route as OpsTab} onTabChange={(tab) => setRoute(tab)} />;
     }

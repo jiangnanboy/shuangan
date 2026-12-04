@@ -87,6 +87,35 @@ def test_llm_catalog_lists_supported_providers(client: TestClient) -> None:
     assert items["openai_compat"]["needs_base_url"] is True
 
 
+def test_llm_known_endpoints_lists_domestic_providers(client: TestClient) -> None:
+    """官方端点快捷填充来自框架国产注册表（9 家，含中文标签）。"""
+    owner = _register(client)
+    org_id = _first_org_id(_me(client, owner["access_token"]))
+    resp = client.get(
+        f"/api/v1/organizations/{org_id}/llm/known-endpoints",
+        headers=_auth(owner["access_token"]),
+    )
+    assert resp.status_code == 200, resp.text
+    items = resp.json()
+    # 9 家国产提供商，均带 label/url/model 三个字段
+    assert len(items) >= 9
+    for item in items:
+        assert set(item) == {"label", "url", "model"}
+        assert item["label"] and item["url"].startswith("https://") and item["model"]
+    labels = {i["label"] for i in items}
+    assert any("通义千问" in l for l in labels)
+    assert any("DeepSeek" in l for l in labels)
+    assert any("智谱" in l for l in labels)
+
+
+def test_llm_known_endpoints_requires_membership(client: TestClient) -> None:
+    """未认证无法访问 known-endpoints。"""
+    owner = _register(client)
+    org_id = _first_org_id(_me(client, owner["access_token"]))
+    resp = client.get(f"/api/v1/organizations/{org_id}/llm/known-endpoints")
+    assert resp.status_code == 401
+
+
 def test_llm_rbac(client: TestClient) -> None:
     owner = _register(client)
     owner_h = _auth(owner["access_token"])
@@ -387,7 +416,10 @@ def test_agent_uses_org_llm_config(client: TestClient) -> None:
 
         agent = build_agent_for_org(org, connector_specs=[], llm_config=spec)
         assert agent is not None
-        assert agent._llm.model == "deepseek/deepseek-chat"
+        # legacy deepseek now auto-resolves through the framework's domestic
+        # registry to the official OpenAI-compatible endpoint.
+        assert agent._llm.model == "openai/deepseek-chat"
+        assert agent._llm.api_base == "https://api.deepseek.com/v1"
         assert agent._llm.api_key == "sk-org-key"
 
         # global default / llm_model fallback path still yields a plain string

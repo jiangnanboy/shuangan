@@ -56,13 +56,28 @@ class LLMProvider:
         api_base: str | None = None,
         tracer: ActionTracer | None = None,
     ) -> None:
-        self.model = model.replace(":", "/", 1)
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.request_timeout = request_timeout
-        self.api_key = (api_key or "").strip() or None
-        self.api_base = (api_base or "").strip() or None
         self._tracer = tracer
+
+        explicit_api_key = (api_key or "").strip() or None
+        explicit_api_base = (api_base or "").strip() or None
+
+        # 国内友好别名开箱即用：只对国产提供商、且未显式给 api_base 时自动解析。
+        # 显式给了 api_base（自建网关/中转）则尊重用户配置，不做任何替换。
+        from shuangan.llm.domestic import is_domestic_provider, resolve_domestic_llm, split_model_ref
+
+        provider, model_name = split_model_ref(model)
+        if explicit_api_base is None and is_domestic_provider(provider):
+            resolved = resolve_domestic_llm(provider, model_name)
+            self.model = resolved["model"]
+            self.api_base = resolved["api_base"]
+            self.api_key = explicit_api_key or resolved["api_key"]
+        else:
+            self.model = model.replace(":", "/", 1)
+            self.api_base = explicit_api_base
+            self.api_key = explicit_api_key
 
     async def complete(
         self,

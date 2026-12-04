@@ -41,7 +41,7 @@ export default function ChatView({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [, setError] = useState("");
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
 

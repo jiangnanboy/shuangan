@@ -2,6 +2,16 @@
 
 All exceptions inherit from shuanganError, enabling callers to catch
 any framework error with a single ``except shuanganError`` clause.
+
+Message contract: a ``shuanganError`` message is shown outside the process.
+The agent's tool results, MCP tool and resource errors and workflow step
+errors carry it (scrubbed of user-home and UNC paths), while any other
+exception is shown by its type only (see
+:func:`shuangan.agent.tool_errors.public_error_text`). So a message names
+what failed and, at most, the type of the library exception behind it,
+never that exception's text, a URL, a host, a credential, a connection
+string or a backend value. Chain the library exception with
+``raise ... from exc``: its text then stays in the server log.
 """
 
 
@@ -46,6 +56,18 @@ class ConnectorDriverError(ConnectorError):
 
 class ConnectorDependencyError(ConnectorError):
     """A required Python package (extra) is not installed."""
+
+
+class ConnectorUnsupportedFilterError(ConnectorError):
+    """The connector cannot apply a filter it was given, so it refuses the read.
+
+    Raised before any request to the backend, in place of dropping the filter
+    (which would pass the unfiltered result off as the filtered one) or
+    answering ``[]`` (which would read as "nothing matches"). The message names
+    the filter and why it cannot be applied, never the caller's value. Catch it
+    apart from other connector errors when the refusal is an expected outcome
+    rather than a failure, e.g. to retry by a filter the backend does support.
+    """
 
 
 class SandboxViolationError(ConnectorError):
